@@ -82,7 +82,7 @@ function startStage(i) {
   $('sign').classList.remove('done');
   buildOrder();
   updateSign(false);
-  $('goalStars').innerHTML = [st.medals?.left != null ? `★残り${st.medals.left}組` : '', st.medals?.chain != null ? `★${st.medals.chain}連鎖` : ''].filter(Boolean).join('<br>');
+  $('goalStars').innerHTML = [st.medals?.left != null ? `★${st.medals.left}組以上<br>残して修理` : '', st.medals?.chain != null ? `★${st.medals.chain}連鎖して<br>修理` : ''].filter(Boolean).join('<br>');
   spawn();
   save.last = i; writeSave();
 }
@@ -286,7 +286,7 @@ function updateHint() {
   const danger = L.dangerCols(G);
   if (danger.length) return setHint(`<span class="r">赤く光る列が天井に近い！</span> 先に崩そう ／ ${need}`);
   if (left <= 3) return setHint(`<span class="r">残り${left}組</span> ／ ${need}`);
-  setHint(`横・縦・斜めに同じ色を3つ ／ ${need}`);
+  setHint(`看板に要る色だけ数える：${need}`);
 }
 
 // ---------- 盤面のサイズ ----------
@@ -534,12 +534,12 @@ function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap }
   el.addEventListener('pointerleave', end);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   // キーボードで押したとき（Enter/Space）
-  el.addEventListener('click', (e) => { if (e.detail === 0) { if (onPress) onPress(); else onTap?.(); } });
+  el.addEventListener('click', (e) => { if (e.detail === 0) { if (onPress) onPress(); onTap?.(); } });
 }
 bindHold($('btnLeft'), () => move(-1), { repeat: true });
 bindHold($('btnRight'), () => move(1), { repeat: true });
 bindHold($('btnCycle'), () => rotate());
-bindHold($('btnDrop'), null, { onHoldStart: () => setSoft(true), onHoldEnd: () => setSoft(false), onTap: () => hardDrop() });
+bindHold($('btnDrop'), () => { softLatch = false; }, { onHoldStart: () => setSoft(true), onHoldEnd: () => setSoft(false), onTap: () => hardDrop() });
 
 // 盤面を直接さわる：列をタップ＝その列へ、組そのものをタップ＝回す、下へはらう＝落とす
 (() => {
@@ -565,7 +565,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'ArrowLeft') { e.preventDefault(); move(-1); }
   else if (k === 'ArrowRight') { e.preventDefault(); move(1); }
   else if (k === 'ArrowUp' || k === 'z' || k === 'Z' || k === 'x' || k === 'X') { e.preventDefault(); if (!e.repeat) rotate(); }
-  else if (k === 'ArrowDown') { e.preventDefault(); if (!e.repeat) setSoft(true); }
+  else if (k === 'ArrowDown') { e.preventDefault(); if (!e.repeat) { softLatch = false; setSoft(true); } }
   else if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!e.repeat) hardDrop(); }
   keyHeld.add(k);
 });
