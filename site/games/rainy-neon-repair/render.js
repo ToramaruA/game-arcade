@@ -102,13 +102,11 @@ export function boardBackground(w, h, cell, rows, spawn, danger) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = cv.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#0c0b12'); g.addColorStop(spawn * cell / h, '#13121b'); g.addColorStop(1, '#221d2b');
+  g.addColorStop(0, 'rgba(12,11,18,.92)'); g.addColorStop(spawn * cell / h, 'rgba(19,18,27,.8)'); g.addColorStop(1, 'rgba(34,29,43,.82)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   // 出現の帯
   ctx.fillStyle = 'rgba(255,255,255,0.035)';
   ctx.fillRect(0, 0, w, spawn * cell);
-  ctx.strokeStyle = 'rgba(255,59,78,0.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, spawn * cell + 0.5); ctx.lineTo(w, spawn * cell + 0.5); ctx.stroke(); ctx.setLineDash([]);
   // 列の溝（うっすら）
   for (let x = 1; x < 6; x++) { ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fillRect(x * cell - 0.5, spawn * cell, 1, rows * cell); }
   // 危険な列の縁取り

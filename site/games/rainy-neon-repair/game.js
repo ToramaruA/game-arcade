@@ -82,6 +82,7 @@ function startStage(i) {
   $('sign').classList.remove('done');
   buildOrder();
   updateSign(false);
+  $('goalStars').innerHTML = [st.medals?.left != null ? `★残り${st.medals.left}組` : '', st.medals?.chain != null ? `★${st.medals.chain}連鎖` : ''].filter(Boolean).join('<br>');
   spawn();
   save.last = i; writeSave();
 }
@@ -128,17 +129,23 @@ function hardDrop() {
   piece.y = landY(); wake();
   lockPiece();
 }
-function setSoft(on) { soft = on; if (on) wake(); }
+let softLatch = false; // 長押しのまま次の組まで速く落とさない（いったん離すまで）
+function setSoft(on) {
+  if (!on) { soft = false; softLatch = false; return; }
+  if (softLatch) return;
+  soft = true; wake();
+}
 
 function lockPiece() {
   const col = piece.col; const rot = piece.rot;
   const fromY = piece.y;
-  piece = null;
+  piece = null; soft = false; softLatch = true;
   sfx.land();
   const r = L.dropPiece(G, col, rot);
   phase = 'resolve';
   anim = { steps: r.steps, i: 0, t: 0, part: 'flash', placed: r.placed, col, chainShown: 0, fromY };
   if (!r.steps.length) { anim = null; afterResolve(); }
+  else setHint(r.chain >= 2 ? `<b>${r.chain}連鎖！</b> 光が看板へ走る` : 'そろった！ 光が看板へ走る');
   boardDirty = true;
   updateHud();
 }
@@ -157,6 +164,7 @@ function finish() {
   const st = STAGES[stageIndex];
   const win = G.result === 'win';
   const left = L.piecesLeft(G);
+  setHint(win ? `<b>${st.shop}に灯りが戻った！</b>` : '<span class="r">修理できなかった…</span>');
   if (win) {
     sfx.win();
     $('street').classList.add('lit');
@@ -173,7 +181,7 @@ function finish() {
 function medalList(st) {
   const m = [{ name: '看板を修理する', ok: G.result === 'win' }];
   if (st.medals?.left != null) m.push({ name: `残り${st.medals.left}組以上で修理`, ok: G.result === 'win' && L.piecesLeft(G) >= st.medals.left });
-  if (st.medals?.chain != null) m.push({ name: `${st.medals.chain}連鎖を起こす`, ok: G.maxChain >= st.medals.chain });
+  if (st.medals?.chain != null) m.push({ name: `${st.medals.chain}連鎖を起こして修理`, ok: G.result === 'win' && G.maxChain >= st.medals.chain });
   return m;
 }
 
@@ -186,9 +194,9 @@ function showResult(win) {
   else {
     const rem = L.remaining(G);
     const miss = Object.entries(rem).filter(([, n]) => n > 0).map(([c, n]) => `${L.COLOR_INFO[c].name}あと${n}`).join('・');
-    $('resultTitle').textContent = G.reason === 'overflow' ? `電球が天井まで積もった（${miss}）` : `組を使い切った（${miss}）`;
+    $('resultTitle').textContent = G.reason === 'overflow' ? '電球が天井まで積もった' : '組を使い切った';
   }
-  $('resultLetter').textContent = win ? st.letter : 'もう一度。同じ並びで、すぐやり直せます。';
+  $('resultLetter').textContent = win ? st.letter : `足りなかった色：${Object.entries(L.remaining(G)).filter(([, n]) => n > 0).map(([c, n]) => `${L.COLOR_INFO[c].name}あと${n}`).join('・')}。同じ並びで、すぐやり直せます。`;
   const stats = [['最大連鎖', `${G.maxChain}`], ['残り組', `${L.piecesLeft(G)}`], ['得点', `${G.score}`]];
   $('resultStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('medals').innerHTML = medalList(st).map((m) => `<div class="medal${m.ok ? ' got' : ''}"><i>★</i><span>${m.name}</span></div>`).join('');
@@ -259,24 +267,24 @@ function updateHint() {
   const bottom = p[2];
   if (st.guide === 'cycle' && G.used === 0 && piece) {
     if (bottom !== 'R') return setHint('看板に要るのは<span class="r">赤</span>3つ。<b>↻ 回す</b>で<span class="r">赤</span>をいちばん下へ', ['btnCycle'], true);
-    if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} で<span class="r">赤</span>2つのとなりの列へ`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
+    if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>。<span class="r">赤</span>2つのとなりへ`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
     return setHint('点線が落ちる場所。<b>⤓ 落とす</b>と赤が3つ並ぶ！', ['btnDrop'], true);
   }
   if (st.guide === 'chain' && G.used === 0 && piece) {
-    if (piece.col < 4) return setHint('▶ で右から2列目へ。<span class="r">赤</span>が横に3つ並ぶ', ['btnRight'], true);
+    if (piece.col < 4) return setHint(`▶ をあと<b>${4 - piece.col}回</b>。<span class="r">赤</span>が横に3つ並ぶ`, ['btnRight'], true);
     if (bottom !== 'R') return setHint('<b>↻ 回す</b>で<span class="r">赤</span>を下に', ['btnCycle'], true);
     if (piece.col > 4) return setHint('◀ で1つ左へ', ['btnLeft'], true);
-    return setHint('<b>⤓ 落とす</b>。赤が消えたら、上の青が落ちて…？', ['btnDrop'], true);
+    return setHint('<b>⤓ 落とす</b>。赤が消えたら、上の水色が落ちて…？', ['btnDrop'], true);
   }
   if (st.guide === 'diagonal' && G.used === 0 && piece) {
-    if (bottom !== 'B') return setHint('<b>斜め</b>にそろえても消える。<b>↻ 回す</b>で青を下に', ['btnCycle'], true);
-    if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} で左から3列目へ（青が斜めに並ぶ）`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
-    return setHint('青が<b>斜め</b>に3つ。<b>⤓ 落とす</b>', ['btnDrop'], true);
+    if (bottom !== 'B') return setHint('<b>斜め</b>にそろえても消える。<b>↻ 回す</b>で水色を下に', ['btnCycle'], true);
+    if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>（水色が斜めに並ぶ場所へ）`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
+    return setHint('水色が<b>斜め</b>に3つ。<b>⤓ 落とす</b>', ['btnDrop'], true);
   }
   const need = Object.entries(rem).filter(([, n]) => n > 0).map(([c, n]) => `<b style="color:${L.COLOR_INFO[c].hex}">${L.COLOR_INFO[c].name}</b>あと${n}`).join('・');
   const left = L.piecesLeft(G);
   const danger = L.dangerCols(G);
-  if (danger.length) return setHint(`<span class="r">列${danger.map((c) => c + 1).join('・')}が高い！</span> 先に崩そう ／ ${need}`);
+  if (danger.length) return setHint(`<span class="r">赤く光る列が天井に近い！</span> 先に崩そう ／ ${need}`);
   if (left <= 3) return setHint(`<span class="r">残り${left}組</span> ／ ${need}`);
   setHint(`横・縦・斜めに同じ色を3つ ／ ${need}`);
 }
@@ -557,7 +565,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'ArrowLeft') { e.preventDefault(); move(-1); }
   else if (k === 'ArrowRight') { e.preventDefault(); move(1); }
   else if (k === 'ArrowUp' || k === 'z' || k === 'Z' || k === 'x' || k === 'X') { e.preventDefault(); if (!e.repeat) rotate(); }
-  else if (k === 'ArrowDown') { e.preventDefault(); setSoft(true); }
+  else if (k === 'ArrowDown') { e.preventDefault(); if (!e.repeat) setSoft(true); }
   else if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!e.repeat) hardDrop(); }
   keyHeld.add(k);
 });
@@ -624,7 +632,7 @@ function ogScene() {
   $('districtName').textContent = '雨の街のネオン修理屋'; $('street').classList.add('lit');
   updateOrder(); updateSign(false);
   piece.y = 8.4; piece.col = 4; piece.rot = 0; piece.waiting = true;
-  $('hint').innerHTML = '下の<span class="r">赤</span>が消えて、青が落ちて<b>2連鎖！</b>';
+  $('hint').innerHTML = '下の<span class="r">赤</span>が消えて、水色が落ちて<b>2連鎖！</b>';
   const el = $('chainPop'); el.textContent = '2連鎖！'; el.style.opacity = '1'; el.style.transform = 'translate(-50%,-50%) scale(1)';
   $('streetGlow').style.opacity = '.5';
   boardDirty = true;

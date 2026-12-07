@@ -11,7 +11,7 @@ export const SPAWN_COL = 2; // 列3から出る
 export const POINTS = 100; // 得点 = 100 × 消した数 × 連鎖段
 export const COLOR_INFO = {
   R: { name: '赤', shape: 'circle', hex: '#ff3b4e' },
-  B: { name: '青', shape: 'diamond', hex: '#27e3e0' },
+  B: { name: '水色', shape: 'diamond', hex: '#27e3e0' },
   G: { name: '緑', shape: 'triangle', hex: '#6dff6a' },
   Y: { name: '黄', shape: 'square', hex: '#ffd23a' },
   P: { name: '紫', shape: 'star', hex: '#c45bff' },
