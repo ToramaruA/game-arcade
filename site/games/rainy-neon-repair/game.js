@@ -69,10 +69,9 @@ function show(screen) {
 
 function refreshTitle() {
   const n = repairedCount();
-  $('continueBtn').hidden = n === 0 || n === STAGES.length;
-  $('startBtn').textContent = n > 0 ? '最初の店から' : '修理をはじめる';
-  $('startBtn').classList.toggle('primary', n === 0);
-  $('continueBtn').classList.toggle('primary', n > 0);
+  // ボタンの並びは進み具合で変えない（同じ場所を押して別のボタンにならないように）
+  $('continueBtn').hidden = true;
+  $('startBtn').textContent = n === 0 ? '修理をはじめる' : n === STAGES.length ? 'もう一度、喫茶店から' : `つづきから（${STAGES[firstUncleared()].shop}）`;
   $('titleProgress').textContent = n === STAGES.length ? '街じゅうの16の看板に灯りが戻った！' : `灯った看板 ${n} / ${STAGES.length}`;
   updateSoundLabels();
 }
@@ -83,6 +82,7 @@ function updateSoundLabels() {
   $('pauseMotion').textContent = `動き：${calm ? 'ひかえめ' : 'ふつう'}`;
   $('practiceBtn').textContent = `練習モード：${mode === 'practice' ? 'オン（ゆっくり）' : 'オフ'}`;
   $('practiceBtn').setAttribute('aria-pressed', String(mode === 'practice'));
+  $('pausePractice').textContent = `練習モード：${mode === 'practice' ? 'オン（ゆっくり）' : 'オフ'}`;
 }
 
 // ---------- 面の開始 ----------
@@ -273,6 +273,7 @@ function showResult(win) {
   $('againBtn').textContent = 'もう一度';
   $('againBtn').classList.toggle('primary', !win);
   $('shareBtn').hidden = !win;
+  $('slowBtn').hidden = win || mode === 'practice';
   if (st.daily) {
     $('resultKicker').textContent = win ? '日替わり 修理完了' : '日替わり 修理できなかった';
     if (win) $('resultTitle').textContent = `最大${G.maxChain}連鎖・${G.score}点`;
@@ -746,7 +747,7 @@ function firstUncleared() {
   return STAGES.length - 1;
 }
 const isUnlocked = (i) => i === 0 || isRepaired(STAGES[i].id) || isRepaired(STAGES[i - 1].id);
-$('startBtn').addEventListener('click', () => { sfx.unlock(); startStage(0); });
+$('startBtn').addEventListener('click', () => { sfx.unlock(); const n = repairedCount(); startStage(n === 0 || n === STAGES.length ? 0 : firstUncleared()); });
 $('continueBtn').addEventListener('click', () => { sfx.unlock(); startStage(firstUncleared()); });
 $('selectBtn').addEventListener('click', () => openMap());
 $('selectClose').addEventListener('click', () => { $('selectSheet').hidden = true; if (app.dataset.screen === 'play' && phase !== 'over') $('pauseSheet').hidden = false; });
@@ -758,6 +759,8 @@ $('pauseMotion').addEventListener('click', () => {
   calm = !calm; save.calm = calm; writeSave(); app.classList.toggle('calm', calm); updateSoundLabels();
   if (calm) { streetRain.clear(); titleRain.clear(); }
 });
+$('pausePractice').addEventListener('click', () => { mode = mode === 'practice' ? 'normal' : 'practice'; save.practice = mode === 'practice'; writeSave(); updateSoundLabels(); });
+$('slowBtn').addEventListener('click', () => { mode = 'practice'; save.practice = true; writeSave(); updateSoundLabels(); restart(); });
 $('pauseMap').addEventListener('click', () => { $('pauseSheet').hidden = true; openMap(); });
 $('pauseBtn').addEventListener('click', () => pause());
 $('resumeBtn').addEventListener('click', () => resume());
@@ -814,7 +817,7 @@ function buildShopList() {
     const medals = (rec?.medals || []).map((m, k) => m || prc?.medals?.[k]);
     const idx = [0].concat(st.medals?.left != null ? [1] : [], st.medals?.chain != null ? [2] : []);
     const stars = idx.map((k) => `<i class="${medals[k] || prc?.medals?.[k] ? 'got' : ''}">★</i>`).join('');
-    const recLine = rec ? `最高${rec.bestChain}連鎖・残り${rec.bestLeft}組` : prc ? `練習：${prc.bestChain}連鎖・残り${prc.bestLeft}組` : open ? '<b class="go">▶ 修理しに行く</b>' : `${STAGES[i - 1].shop}を直すと行ける`;
+    const recLine = rec ? `最高${rec.bestChain}連鎖・残り${rec.bestLeft}組` : prc ? `練習：${prc.bestChain}連鎖・残り${prc.bestLeft}組` : open ? '<b class="go">▶ 修理しに行く</b>' : isUnlocked(i - 1) ? `${STAGES[i - 1].shop}を直すと行ける` : '前の店を直すと行ける';
     b.innerHTML = `<img src="${signUrl(st.sign)}" alt=""><span class="nm">${st.id}. ${open || fixed ? st.shop : '？？？'}</span><span class="md">${fixed ? stars : ''}</span><span class="rc">${recLine}</span>`;
     b.setAttribute('aria-label', `${st.id}. ${open ? st.shop : '未解放の店'} ${fixed ? '修理済み' : open ? '未修理' : '前の店を直すと行ける'}`);
     if (open) b.addEventListener('click', () => startStage(i));
@@ -897,7 +900,7 @@ async function copyShare() {
   const all = `${shareData.text}\n${shareData.url}`;
   try { await navigator.clipboard.writeText(all); $('shareNote').textContent = 'コピーしました。好きな所に貼りつけてください。'; return true; } catch { /* */ }
   // コピーできない環境：文とURLを選んで手でコピーできるようにする
-  const r = document.createRange(); r.selectNodeContents($('shareText').parentElement.querySelector('.share-url'));
+  const r = document.createRange(); r.setStartBefore($('shareText')); r.setEndAfter($('shareUrl'));
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
   $('shareNote').textContent = 'コピーできませんでした。上の文とURLを長押しでコピーしてください。';
   return false;
