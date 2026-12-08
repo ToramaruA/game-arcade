@@ -96,6 +96,8 @@ function spawn() {
   updateHint();
 }
 
+const ICON_SWAP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="5" r="3"/><circle cx="8" cy="12" r="3"/><circle cx="8" cy="19" r="3"/><path class="ln" d="M12.5 5c8 0 8 14 1.5 14"/><path class="ln" d="M16.5 16.2 13.6 19l2.9 2.8"/></svg>';
+const ICON_DROP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="ln" d="M12 3v12"/><path class="ln" d="M7 10.5 12 15.5l5-5"/><path class="ln" d="M4 20.5h16"/></svg>';
 const pieceStr = () => L.cycle(L.current(G), piece.rot);
 // 入れ替えの動き：いちばん上の電球が横を通って下へ移り、下の2つが1段ずつ上がる（回転ではないと見て分かるように）
 const SWAP_MS = 170;
@@ -275,20 +277,20 @@ function updateHint() {
   const p = piece ? pieceStr() : '';
   const bottom = p[2];
   if (st.guide === 'cycle' && G.used === 0 && piece) {
-    if (bottom !== 'R') return setHint('看板に要るのは<span class="r">赤</span>3つ。<b>⇅ 入れ替え</b>で<span class="r">赤</span>をいちばん下へ（上の電球が下へ移る）', ['btnCycle'], true);
+    if (bottom !== 'R') return setHint(`看板に要るのは<span class="r">赤</span>3つ。<b class="k-swap">${ICON_SWAP}入れ替え</b>で<span class="r">赤</span>をいちばん下へ（上の電球が下へ移る）`, ['btnCycle'], true);
     if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>。<span class="r">赤</span>2つのとなりへ`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
-    return setHint('点線が落ちる場所。<b>⤓ 落とす</b>と赤が3つ並ぶ！', ['btnDrop'], true);
+    return setHint(`点線が落ちる場所。<b class="k-drop">${ICON_DROP}落とす</b>と赤が3つ並ぶ！`, ['btnDrop'], true);
   }
   if (st.guide === 'chain' && G.used === 0 && piece) {
     if (piece.col < 4) return setHint(`▶ をあと<b>${4 - piece.col}回</b>。<span class="r">赤</span>が横に3つ並ぶ`, ['btnRight'], true);
-    if (bottom !== 'R') return setHint('<b>⇅ 入れ替え</b>で<span class="r">赤</span>を下に', ['btnCycle'], true);
+    if (bottom !== 'R') return setHint(`<b class="k-swap">${ICON_SWAP}入れ替え</b>で<span class="r">赤</span>を下に`, ['btnCycle'], true);
     if (piece.col > 4) return setHint('◀ で1つ左へ', ['btnLeft'], true);
-    return setHint('<b>⤓ 落とす</b>。赤が消えたら、上の水色が落ちて…？', ['btnDrop'], true);
+    return setHint(`<b class="k-drop">${ICON_DROP}落とす</b>。赤が消えたら、上の水色が落ちて…？`, ['btnDrop'], true);
   }
   if (st.guide === 'diagonal' && G.used === 0 && piece) {
-    if (bottom !== 'B') return setHint('<b>斜め</b>にそろえても消える。<b>⇅ 入れ替え</b>で水色を下に', ['btnCycle'], true);
+    if (bottom !== 'B') return setHint(`<b>斜め</b>にそろえても消える。<b class="k-swap">${ICON_SWAP}入れ替え</b>で水色を下に`, ['btnCycle'], true);
     if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>（水色が斜めに並ぶ場所へ）`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
-    return setHint('水色が<b>斜め</b>に3つ。<b>⤓ 落とす</b>', ['btnDrop'], true);
+    return setHint(`水色が<b>斜め</b>に3つ。<b class="k-drop">${ICON_DROP}落とす</b>`, ['btnDrop'], true);
   }
   const need = Object.entries(rem).filter(([, n]) => n > 0).map(([c, n]) => `<b style="color:${L.COLOR_INFO[c].hex}">${L.COLOR_INFO[c].name}</b>あと${n}`).join('・');
   const left = L.piecesLeft(G);
@@ -520,7 +522,7 @@ function drawDemo(now) {
     drawBulb(ctx, ch, ox + (2 - dx) * c, Math.max(topY, y), c, flash && i === 0 ? 'flash' : 'lit');
   }
   ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'left';
-  const label = t < 900 ? '' : t < 1300 ? '⇅ 入れ替え' : t < 1800 ? '⤓ 落とす' : '3つで消える！';
+  const label = t < 900 ? '' : t < 1300 ? '入れ替え' : t < 1800 ? '落とす' : '3つで消える！';
   ctx.fillText(label, 6, 18);
 }
 
