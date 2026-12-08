@@ -46,10 +46,11 @@ const isLit = (ch) => ch && ch === ch.toUpperCase();
 export const colorOf = (ch) => ch.toUpperCase();
 
 // ---- 面の開始 ----
-export function createState(stageIndex = 0, { seed } = {}) {
-  const st = STAGES[stageIndex];
+// stage：面の番号（0から）か、日替わりの面のデータ（dailySpec の戻り値）
+export function createState(stage = 0, { seed } = {}) {
+  const st = typeof stage === 'number' ? STAGES[stage] : stage;
   const state = {
-    stage: stageIndex,
+    stage: typeof stage === 'number' ? stage : -1,
     cols: st.cols.map((c) => c),
     need: { ...st.need },
     got: Object.fromEntries(Object.keys(st.need).map((k) => [k, 0])),
@@ -214,5 +215,101 @@ export function mergeRecord(prev, run) {
     bestScore: Math.max(p.bestScore || 0, run.score),
     bestChain: Math.max(p.bestChain || 0, run.maxChain),
     bestLeft: Math.max(p.bestLeft ?? -1, run.left),
+    medals: (run.medals || []).map((m, i) => !!m || !!(p.medals && p.medals[i])),
   };
+}
+// メダル：[修理する, 残り組, 連鎖]（条件のない面は false のまま）
+export function medalsOf(st, s) {
+  const win = s.result === 'win';
+  return [
+    win,
+    win && st.medals?.left != null && piecesLeft(s) >= st.medals.left,
+    win && st.medals?.chain != null && s.maxChain >= st.medals.chain,
+  ];
+}
+
+// ---- 1手先だけ読む素朴な自動プレイ（日替わりの盤面が上限内で直せるかを、生成するときに確かめる） ----
+export function evalState(s) {
+  if (s.result === 'win') return 1e6 - s.used;
+  if (s.result === 'lose') return -1e6;
+  const rem = remaining(s);
+  let r = 0; for (const c in rem) r += rem[c];
+  let h = 0; for (const c of s.cols) h += c.length * c.length;
+  const mh = maxHeight(s);
+  let pot = 0;
+  for (let x = 0; x < COLS; x++) for (let y = 0; y < s.cols[x].length; y++) {
+    const c = s.cols[x][y]; if (!rem[c]) continue;
+    for (const [dx, dy] of DIRS) if (cellAt(s.cols, x + dx, y + dy) === c) pot += 1;
+  }
+  return -r * 10 - h * 0.15 - (mh > 9 ? (mh - 9) * 30 : 0) + pot * 2;
+}
+export function greedyMove(s) {
+  let best = null;
+  for (let c = 0; c < COLS; c++) {
+    if (s.cols[c].length > ROWS) continue;
+    for (let r = 0; r < 3; r++) {
+      const t = cloneState(s); dropPiece(t, c, r);
+      const v = evalState(t);
+      if (!best || v > best.v) best = { c, r, v };
+    }
+  }
+  return best;
+}
+export function greedyPlay(s0) {
+  const s = cloneState(s0); const acts = [];
+  while (!s.result) { const m = greedyMove(s); if (!m) break; dropPiece(s, m.c, m.r); acts.push(m.c * 3 + m.r); }
+  return { state: s, acts };
+}
+
+// ---- 日替わり：UTC の日付とルールの版から、みんな同じ盤面（4色・2色の注文） ----
+export const RULES_VERSION = 1;
+function hashStr(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+export const utcDate = (d = new Date()) => d.toISOString().slice(0, 10);
+function dailyCandidate(date, k) {
+  let rng = hashStr(`${date}|v${RULES_VERSION}|${k}`);
+  const rand = () => { const r = nextRandom(rng); rng = r.seed; return r.value; };
+  const colors = 'RBGY';
+  const pick = colors.split('');
+  for (let i = pick.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [pick[i], pick[j]] = [pick[j], pick[i]]; }
+  const need = { [pick[0]]: 9, [pick[1]]: 9 };
+  const cols = [];
+  for (let x = 0; x < COLS; x++) {
+    const n = Math.floor(rand() * 4);
+    let col = '';
+    for (let y = 0; y < n; y++) {
+      for (let tries = 0; tries < 12; tries++) {
+        const c = colors[Math.floor(rand() * 4)];
+        const test = cols.concat([col + c]);
+        while (test.length < COLS) test.push('');
+        if (!findMatches(test).set.size) { col += c; break; }
+      }
+    }
+    cols.push(col);
+  }
+  return { id: 0, daily: date, shop: '日替わりの修理', sign: 'daily', district: 0, cols, need, limit: 18, fallMs: 700, colors, seed: rng >>> 0, medals: {} };
+}
+// 素朴な自動プレイが上限の3組前までに直せた盤面だけを出す（未検証の達成不能な日を出さない）
+export function dailySpec(date = utcDate()) {
+  for (let k = 0; k < 40; k++) {
+    const spec = dailyCandidate(date, k);
+    const r = greedyPlay(createState(spec));
+    if (r.state.result === 'win' && r.state.used <= spec.limit - 3) return { ...spec, try: k, proof: r.acts };
+  }
+  return null;
+}
+
+// ---- 共有：挑戦リンクと共有文（実際の結果から作る） ----
+export const SITE_URL = 'https://game-arcade-bdt.pages.dev/games/rainy-neon-repair/';
+export function challengeUrl({ stageId, seed, mode = 'normal', daily } = {}) {
+  if (daily) return `${SITE_URL}?daily=${daily}&v=${RULES_VERSION}`;
+  return `${SITE_URL}?stage=${stageId}&seed=${seed}&v=${RULES_VERSION}&mode=${mode}`;
+}
+export function shareText({ shop, maxChain, left, mode = 'normal', daily, score }) {
+  const m = mode === 'practice' ? '（練習）' : '';
+  if (daily) return `雨の街の日替わり修理（${daily}）${m}。最大${maxChain}連鎖・${score}点！ 同じ盤面で勝負しよう。`;
+  return `雨の街の${shop}を修理${m}。最大${maxChain}連鎖・残り${left}組！ あなたなら何組残せる？`;
 }

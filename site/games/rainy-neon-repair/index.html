@@ -25,6 +25,7 @@
         <div class="board-wrap" id="boardWrap">
           <canvas id="board" class="board" aria-label="盤面"></canvas>
           <div class="chain-pop" id="chainPop" aria-hidden="true"></div>
+          <div class="pops" id="pops" aria-hidden="true"></div>
         </div>
         <aside class="side">
           <div class="panel next-panel">
@@ -82,19 +83,44 @@
         <div class="title-buttons">
           <button class="btn primary" id="startBtn" type="button">修理をはじめる</button>
           <button class="btn" id="continueBtn" type="button" hidden>つづきから</button>
-          <button class="btn ghost" id="selectBtn" type="button">店をえらぶ</button>
+          <button class="btn" id="selectBtn" type="button">街の地図</button>
+          <button class="btn" id="dailyBtn" type="button">日替わり</button>
+          <button class="btn ghost small" id="practiceBtn" type="button" aria-pressed="false">練習：なし</button>
           <button class="btn ghost small" id="soundBtn" type="button" aria-pressed="true">音：あり</button>
         </div>
-        <p class="proto-note">試作版：商店街の3店まで</p>
+        <p class="proto-note" id="titleProgress">灯った看板 0 / 16</p>
       </div>
     </section>
 
-    <!-- 店をえらぶ -->
-    <div class="sheet" id="selectSheet" hidden role="dialog" aria-label="店をえらぶ">
-      <div class="sheet-card">
-        <h2>商店街 <small>第1地区</small></h2>
+    <!-- 街の地図（店をえらぶ・看板の図鑑・店主の手紙） -->
+    <div class="sheet" id="selectSheet" hidden role="dialog" aria-label="街の地図">
+      <div class="sheet-card map-card">
+        <div class="panorama" id="panorama">
+          <img src="art/title-street.webp" alt="" draggable="false">
+          <div class="pano-dark" id="panoDark"></div>
+          <p class="pano-count" id="panoCount">街の灯り 0 / 16</p>
+        </div>
+        <div class="tabs" id="districtTabs" role="tablist"></div>
         <div class="shops" id="shopList"></div>
+        <p class="shop-letter" id="shopLetter"></p>
         <button class="btn ghost" id="selectClose" type="button">もどる</button>
+      </div>
+    </div>
+
+    <!-- 共有 -->
+    <div class="sheet" id="shareSheet" hidden role="dialog" aria-label="結果を共有">
+      <div class="sheet-card">
+        <h2>結果を共有</h2>
+        <img class="share-img" id="shareImg" alt="共有する画像のプレビュー">
+        <p class="share-text" id="shareText"></p>
+        <p class="share-url" id="shareUrl"></p>
+        <button class="btn primary" id="shareGo" type="button">共有する</button>
+        <div class="share-row">
+          <button class="btn" id="shareCopy" type="button">文とURLをコピー</button>
+          <button class="btn" id="shareSave" type="button">画像を保存</button>
+        </div>
+        <p class="share-note" id="shareNote">押したときだけ共有します。自動では投稿しません。</p>
+        <button class="btn ghost" id="shareClose" type="button">とじる</button>
       </div>
     </div>
 
@@ -104,6 +130,7 @@
         <h2>ひと休み</h2>
         <button class="btn primary" id="resumeBtn" type="button">つづける</button>
         <button class="btn" id="retryBtn" type="button">この店をやり直す</button>
+        <button class="btn ghost" id="pauseMap" type="button">街の地図</button>
         <button class="btn ghost" id="pauseSound" type="button">音：あり</button>
         <button class="btn ghost" id="pauseMotion" type="button">動き：ふつう</button>
         <button class="btn ghost" id="toTitleBtn" type="button">タイトルへ</button>
@@ -115,12 +142,13 @@
       <div class="sheet-card">
         <p class="result-kicker" id="resultKicker">修理完了</p>
         <h2 id="resultTitle">喫茶店に灯りが戻った</h2>
-        <div class="result-sign"><img id="resultSign" src="art/prop-cafe.webp" alt=""></div>
+        <div class="result-sign"><div class="pillar" aria-hidden="true"></div><img id="resultSign" src="art/prop-cafe.webp" alt=""></div>
         <p class="letter" id="resultLetter"></p>
         <dl class="stats" id="resultStats"></dl>
         <div class="medals" id="medals"></div>
         <div class="result-buttons">
           <button class="btn primary" id="nextBtn" type="button">次の店へ</button>
+          <button class="btn share-btn" id="shareBtn" type="button">結果を共有</button>
           <button class="btn" id="againBtn" type="button">もう一度</button>
           <button class="btn ghost" id="resultTitleBtn" type="button">タイトルへ</button>
         </div>

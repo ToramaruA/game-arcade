@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createState, cloneState, dropPiece, findMatches, clearStep, cycle, current, nextPieces, piecesLeft,
-  isGoalMet, mergeRecord, COLS, ROWS,
+  isGoalMet, mergeRecord, COLS, ROWS, dailySpec, greedyPlay, challengeUrl, shareText, RULES_VERSION,
 } from '../../site/games/rainy-neon-repair/logic.js';
-import { STAGES } from '../../site/games/rainy-neon-repair/levels.js';
+import { STAGES, DISTRICTS } from '../../site/games/rainy-neon-repair/levels.js';
 
 const empty = () => Array(COLS).fill('');
 const stateWith = (cols, piece, need = { R: 3 }, limit = 10) => {
@@ -142,17 +142,32 @@ test('袋は使う色を3個ずつ均等に配る', () => {
 });
 
 test('記録：最高の得点・連鎖・残り組を残す', () => {
-  const r1 = mergeRecord(null, { score: 900, maxChain: 2, left: 5 });
-  const r2 = mergeRecord(r1, { score: 600, maxChain: 3, left: 4 });
-  assert.deepEqual(r2, { cleared: true, bestScore: 900, bestChain: 3, bestLeft: 5 });
+  const r1 = mergeRecord(null, { score: 900, maxChain: 2, left: 5, medals: [true, true, false] });
+  const r2 = mergeRecord(r1, { score: 600, maxChain: 3, left: 4, medals: [true, false, true] });
+  assert.deepEqual(r2, { cleared: true, bestScore: 900, bestChain: 3, bestLeft: 5, medals: [true, true, true] });
 });
 
-// 自動プレイ（MCTS）で見つけた手順。全部の面を上限内で修理でき、メダルの条件も達成できることを確かめる。
+// 自動プレイ（1〜3面は MCTS、4〜16面はビーム探索）で見つけた手順。全部の面を上限内で修理でき、メダルの条件も達成できることを確かめる。
 // 1手 = 列×3＋循環の回数
 const SOLUTIONS = [
   { few: [7], chain: null },
   { few: [12, 7, 6, 8, 7], chain: [12, 16, 15, 11, 10] },
   { few: [12, 17, 11, 10, 8], chain: [5, 1, 10, 9, 0, 8, 12] },
+  // 4〜16面：ビーム探索（scratch の solve）で見つけた手順
+  { few: [8, 14, 10, 5, 7, 6, 9, 13, 8], chain: [14, 14, 11, 13, 6, 9, 4, 6, 13, 10, 7, 7, 1] },
+  { few: [7, 4, 4, 13, 12, 17, 4, 9, 4], chain: [14, 6, 10, 7, 9, 15, 7, 13, 6, 11, 11, 4, 0, 7, 9] },
+  { few: [7, 9, 3, 3, 12, 4, 1, 8, 4], chain: [11, 8, 3, 3, 12, 11, 11, 8, 10, 12, 3, 9, 8, 5, 0] },
+  { few: [5, 8, 16, 13, 10, 7, 2, 1], chain: [3, 1, 6, 14, 16, 10, 8, 11, 4, 8] },
+  { few: [5, 11, 6, 9, 6, 7, 4, 17, 4, 1, 2], chain: [4, 15, 6, 11, 6, 6, 4, 2, 10, 4, 0, 6, 3, 15, 8, 14, 11] },
+  { few: [14, 15, 3, 9, 6, 11, 17, 14, 9, 8, 10, 12, 15], chain: [15, 12, 6, 11, 10, 8, 16, 14, 5, 8, 4, 12] },
+  { few: [7, 14, 9, 5, 13, 2, 2, 1, 11, 8, 14, 8, 9, 13, 5, 11, 6, 6], chain: [16, 11, 12, 9, 11, 14, 8, 5, 0, 3, 7, 10, 0, 6, 11, 3, 13, 8, 11, 16, 9, 4] },
+  { few: [11, 12, 3, 7, 11, 7, 7, 11, 17, 13, 9, 17, 10, 9, 12, 10], chain: [17, 5, 1, 6, 11, 13, 6, 9, 2, 11, 17, 12, 7, 7, 4, 7] },
+  { few: [7, 14, 9, 4, 7, 11, 13, 15, 11, 2, 11, 8, 8, 10, 3, 9], chain: [7, 14, 9, 5, 9, 10, 8, 12, 7, 2, 14, 5, 5, 10, 14, 6] },
+  { few: [9, 13, 9, 6, 5, 10, 5, 13, 14, 3, 7, 0, 7, 13, 9, 13, 7], chain: [13, 7, 10, 16, 15, 9, 6, 8, 9, 13, 12, 7, 5, 10, 10, 13, 17, 8, 0, 13, 5, 17, 9, 9] },
+  { few: [10, 5, 7, 3, 8, 7, 1, 6, 1, 9, 13, 10, 11, 13, 6, 3, 17], chain: [11, 7, 3, 8, 7, 13, 13, 11, 10, 13, 11, 13, 9, 13, 7, 5, 6, 0, 8, 6, 4, 16, 9] },
+  { few: [4, 12, 7, 9, 9, 7, 13, 4, 7, 8, 12, 10, 6, 10, 12], chain: [4, 12, 7, 9, 9, 7, 13, 3, 7, 6, 4, 0, 14, 8, 3, 6, 11, 4, 17, 13, 10] },
+  { few: [9, 14, 8, 13, 10, 6, 5, 9, 3, 7, 11, 16, 6, 13, 11], chain: [9, 14, 7, 13, 10, 6, 11, 10, 3, 8, 6, 5, 7, 11, 5, 5, 0, 8, 14, 11] },
+
 ];
 function replay(i, acts) {
   const s = createState(i);
@@ -172,3 +187,58 @@ STAGES.forEach((st, i) => {
 });
 
 test('盤面の大きさ', () => { assert.equal(COLS, 6); assert.equal(ROWS, 12); });
+
+test('16店・4地区（各4店）。色は8面まで4色、9面から紫が加わる。錆は6面から', () => {
+  assert.equal(STAGES.length, 16);
+  assert.equal(DISTRICTS.length, 4);
+  for (const d of DISTRICTS) assert.equal(STAGES.filter((s) => s.district === d.id).length, 4);
+  STAGES.forEach((st) => {
+    assert.equal(st.colors, st.id >= 9 ? 'RBGYP' : 'RBGY');
+    const rust = st.cols.join('').replace(/[A-Z]/g, '');
+    if (st.id < 6) assert.equal(rust, '', `${st.shop} に錆がない`);
+    assert.ok(st.letter && st.sign, `${st.shop} の手紙と看板`);
+    for (const c of Object.keys(st.need)) assert.ok(st.colors.includes(c));
+  });
+  assert.equal(STAGES.filter((s) => s.id >= 6 && /[a-z]/.test(s.cols.join(''))).length >= 8, true);
+});
+
+test('いちばん低い列へそのまま落とすだけでは、4面以降の上限内に直せない', () => {
+  for (let i = 3; i < STAGES.length; i++) {
+    const s = createState(i);
+    while (!s.result) {
+      const lo = s.cols.reduce((m, c, k) => (c.length < s.cols[m].length ? k : m), 0);
+      dropPiece(s, lo, 0);
+    }
+    assert.notEqual(s.result, 'win', STAGES[i].shop);
+  }
+});
+
+test('日替わり：同じ日付なら同じ盤面。1年分のどの日も、素朴な自動プレイで上限内に直せる', () => {
+  const a = dailySpec('2026-12-08'); const b = dailySpec('2026-12-08');
+  assert.deepEqual(a.cols, b.cols); assert.deepEqual(a.need, b.need); assert.equal(a.seed, b.seed);
+  assert.notDeepEqual(dailySpec('2026-12-09').cols.concat(Object.keys(dailySpec('2026-12-09').need)), a.cols.concat(Object.keys(a.need)));
+  for (let d = 0; d < 366; d++) {
+    const date = new Date(Date.UTC(2026, 11, 1) + d * 864e5).toISOString().slice(0, 10);
+    const spec = dailySpec(date);
+    assert.ok(spec, date);
+    assert.equal(Object.keys(spec.need).length, 2);
+    assert.equal(findMatches(createState(spec).cols).set.size, 0, `${date} 最初からそろっていない`);
+    // 保存した手順を再生して、本当に直せることを確かめる
+    const s = createState(spec);
+    for (const a2 of spec.proof) dropPiece(s, Math.floor(a2 / 3), a2 % 3);
+    assert.equal(s.result, 'win', date);
+  }
+  assert.equal(greedyPlay(createState(a)).state.result, 'win');
+});
+
+test('共有：挑戦リンクに店・seed・ルールの版・モードが入り、共有文は実際の結果と一致する', () => {
+  const st = STAGES[1];
+  const url = challengeUrl({ stageId: st.id, seed: st.seed, mode: 'practice' });
+  assert.equal(url, `https://game-arcade-bdt.pages.dev/games/rainy-neon-repair/?stage=2&seed=1002&v=${RULES_VERSION}&mode=practice`);
+  assert.match(challengeUrl({ daily: '2026-12-08' }), /\?daily=2026-12-08&v=\d+$/);
+  const s = createState(1); dropPiece(s, 4, 0);
+  const text = shareText({ shop: st.shop, maxChain: s.maxChain, left: piecesLeft(s), mode: 'normal' });
+  assert.ok(text.includes('花屋') && text.includes('最大2連鎖') && text.includes(`残り${piecesLeft(s)}組`));
+  assert.ok(shareText({ shop: '喫茶店', maxChain: 1, left: 7, mode: 'practice' }).includes('（練習）'));
+  assert.ok(!/https?:/.test(text), '共有文に URL を重ねない（URL は別に渡す）');
+});
