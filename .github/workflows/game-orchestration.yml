@@ -1,0 +1,51 @@
+name: Game arcade orchestration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/game-orchestration.yml'
+      - 'scripts/game-orchestrator*.mjs'
+      - 'scripts/clef-game-judge-issue.mjs'
+  issues:
+    types: [opened, edited, closed, reopened]
+  pull_request_target:
+    types: [opened, edited, closed, reopened, converted_to_draft, ready_for_review]
+  workflow_run:
+    workflows: ['Clef game planning review']
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: game-orchestration-status
+  cancel-in-progress: true
+
+jobs:
+  status:
+    if: >-
+      github.repository == 'ToramaruA/game-arcade' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'push' ||
+       github.event_name == 'workflow_run' ||
+       startsWith(github.event.issue.title, '[GAME] ') ||
+       startsWith(github.event.issue.title, '[CLEF-REVIEW] ') ||
+       startsWith(github.event.pull_request.title, '[GAME] '))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # Never execute PR head code or downloaded artifacts.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/game-orchestrator-status.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

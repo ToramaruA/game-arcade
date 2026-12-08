@@ -1,5 +1,6 @@
 // Invoked from a restricted GitHub Actions issues event. API credentials are never logged.
 import fs from 'node:fs';
+import {listOpen,reviewGate} from './game-orchestrator-core.mjs';
 import {quotaDeferral} from './clef-cloudflare-error.mjs';
 import {findPriorDesignResult} from './clef-review-replay.mjs';
 import {parseRequest,buildPayload,interpretResponse,resultComment} from './clef-game-judge-core.mjs';
@@ -66,6 +67,12 @@ async function main() {
   if (repo!=='ToramaruA/game-arcade') throw new Error('Wrong repository');
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error('Missing GitHub token');
+  // Verify latest open records before spending quota or relaying stale events.
+  const gate = reviewGate(await listOpen({repo,token}),issue);
+  if (!gate.allowed) {
+    console.log('Clef skipped by orchestration gate: '+gate.reason);
+    return;
+  }
   const commentUrl = 'https://api.github.com/repos/'+repo+'/issues/'+issue.number+'/comments';
   let decision;
   let failed = false;
