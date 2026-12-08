@@ -1,6 +1,6 @@
 // Invoked from a restricted GitHub Actions issues event. API credentials are never logged.
 import fs from 'node:fs';
-import {requestKey,recoveryDecision,readReviewComments,latestVerdict,hasAnyClaim,CLAIM} from './clef-quota-recovery.mjs';
+import {requestKey,recoveryDecision,readReviewComments,latestVerdict,hasAnyClaim,claimBody} from './clef-quota-recovery.mjs';
 import {listOpen,reviewGate} from './game-orchestrator-core.mjs';
 import {quotaDeferral} from './clef-cloudflare-error.mjs';
 import {findPriorDesignResult} from './clef-review-replay.mjs';
@@ -108,11 +108,12 @@ async function main() {
     if(!reviewGate(await listOpen({repo,token}),issue).allowed){console.log('Recovery cancelled: request changed');return;}
     // Claim before spending quota. On ambiguous failure, leave claim for human inspection.
     const claimed=await fetch(commentUrl,{method:'POST',headers:{...headers,'Content-Type':'application/json'},
-      body:JSON.stringify({body:CLAIM+'\\n'+JSON.stringify({source_comment_id:recovery.sourceId,request_sha256:key})}),
+      body:JSON.stringify({body:claimBody(recovery.sourceId,key)}),
       signal:AbortSignal.timeout(30000)});
     if(!claimed.ok)throw Error('Recovery claim failed');
     const claim=await claimed.json();
     if(claim.user?.login!=='github-actions[bot]'||!Number.isSafeInteger(claim.id))throw Error('Recovery claim unverified');
+    if(!reviewGate(await listOpen({repo,token}),issue).allowed){console.log('Recovery stopped after claim: request changed');return;}
   }else if(hasAnyClaim(comments,key)){
     // An old task may still edit whitespace on the same request. Never call
     // Clef again after a scheduled claim; replay an existing terminal verdict.

@@ -19,6 +19,9 @@ export function latestVerdict(comments,{designMode,revision}){
   }
   return null;
 }
+export function claimBody(verdictId,key){
+  return CLAIM+'\n'+JSON.stringify({source_comment_id:verdictId,request_sha256:key});
+}
 export function hasClaim(comments,verdictId,key){
   return comments.some(c=>{
     if(c.user?.login!==BOT||!c.body?.startsWith(CLAIM+'\n'))return false;
