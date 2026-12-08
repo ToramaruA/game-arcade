@@ -310,6 +310,7 @@ export function challengeUrl({ stageId, seed, mode = 'normal', daily } = {}) {
 }
 export function shareText({ shop, maxChain, left, mode = 'normal', daily, score }) {
   const m = mode === 'practice' ? '（練習）' : '';
-  if (daily) return `雨の街の日替わり修理（${daily}）${m}。最大${maxChain}連鎖・${score}点！ 同じ盤面で勝負しよう。`;
-  return `雨の街の${shop}を修理${m}。最大${maxChain}連鎖・残り${left}組！ あなたなら何組残せる？`;
+  const ch = maxChain >= 2 ? `最大${maxChain}連鎖・` : '';
+  if (daily) return `雨の街の日替わり修理（${daily}）${m}。${ch}${score}点！ 同じ盤面で勝負しよう。`;
+  return `雨の街の${shop}を修理${m}。${ch}残り${left}組！ あなたなら何組残せる？`;
 }

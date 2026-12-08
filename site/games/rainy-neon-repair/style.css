@@ -255,3 +255,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .result .sheet-card { gap: 6px; padding: 16px; }
 .result .stats dd { font-size: 18px; }
 .result .medal { padding: 3px 8px; }
+
+/* レビューを受けて：読みやすさ・押せる／押せないの区別 */
+.app.daily .side .goals { display: none; }
+.app.daily .side .meter:nth-of-type(3) { display: block !important; }
+.pop { color: #ffe46b; -webkit-text-stroke: 1px #2a1a00; text-shadow: 0 0 8px rgba(255,210,58,.9), 0 2px 0 #000, 0 0 2px #000; font-size: 22px; }
+.pano-count { left: 50%; right: auto; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: rgba(10,10,16,.72); white-space: nowrap; }
+.tab.locked { opacity: .5; border-style: dashed; }
+.shop .rc .go { color: var(--teal); font-weight: 800; }
+.app.og .keys { display: none !important; }
+.title-inner::before { content: ""; position: absolute; inset: -40px -18px 0; z-index: -1; background: radial-gradient(80% 70% at 50% 55%, rgba(14,13,20,.78), rgba(14,13,20,0) 75%); pointer-events: none; }
+.kicker { text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.lead { word-break: keep-all; overflow-wrap: anywhere; }

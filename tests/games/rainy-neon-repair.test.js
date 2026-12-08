@@ -242,3 +242,9 @@ test('共有：挑戦リンクに店・seed・ルールの版・モードが入�
   assert.ok(shareText({ shop: '喫茶店', maxChain: 1, left: 7, mode: 'practice' }).includes('（練習）'));
   assert.ok(!/https?:/.test(text), '共有文に URL を重ねない（URL は別に渡す）');
 });
+
+test('共有文：連鎖が1のときは「最大1連鎖」と書かない', () => {
+  const t = shareText({ shop: '喫茶店', maxChain: 1, left: 7, mode: 'normal' });
+  assert.ok(!t.includes('連鎖'));
+  assert.ok(t.includes('残り7組'));
+});

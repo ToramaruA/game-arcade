@@ -56,7 +56,7 @@ export function bulb(ch, size, kind = 'lit') {
     // ガラスの胴
     const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r * 1.15);
     if (flash) { g.addColorStop(0, '#fff'); g.addColorStop(1, lighten(info.hex, 0.6)); }
-    else if (rust) { g.addColorStop(0, darken(info.hex, 0.25)); g.addColorStop(1, darken(info.hex, 0.7)); }
+    else if (rust) { g.addColorStop(0, lighten(info.hex, 0.15)); g.addColorStop(1, darken(info.hex, 0.45)); }
     else { g.addColorStop(0, lighten(info.hex, 0.75)); g.addColorStop(0.45, info.hex); g.addColorStop(1, darken(info.hex, 0.45)); }
     shapePath(ctx, info.shape, cx, cy, r); ctx.fillStyle = g; ctx.fill();
     // ネオン管の縁
@@ -75,7 +75,7 @@ export function bulb(ch, size, kind = 'lit') {
       shapePath(ctx, info.shape, cx, cy, r * 1.02); ctx.clip();
       for (let i = 0; i < 16; i++) {
         const a = (i * 2.399) % (Math.PI * 2); const d = r * (0.25 + ((i * 37) % 10) / 14);
-        ctx.fillStyle = i % 3 ? 'rgba(150,80,35,.55)' : 'rgba(90,45,20,.6)';
+        ctx.fillStyle = i % 3 ? 'rgba(150,80,35,.42)' : 'rgba(90,45,20,.45)';
         ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * (0.18 + (i % 4) * 0.05), 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();

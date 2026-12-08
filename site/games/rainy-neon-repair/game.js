@@ -81,7 +81,7 @@ function updateSoundLabels() {
   $('soundBtn').textContent = t; $('soundBtn').setAttribute('aria-pressed', String(sfx.on));
   $('pauseSound').textContent = t;
   $('pauseMotion').textContent = `動き：${calm ? 'ひかえめ' : 'ふつう'}`;
-  $('practiceBtn').textContent = `練習：${mode === 'practice' ? 'あり（ゆっくり）' : 'なし'}`;
+  $('practiceBtn').textContent = `練習モード：${mode === 'practice' ? 'オン（ゆっくり）' : 'オフ'}`;
   $('practiceBtn').setAttribute('aria-pressed', String(mode === 'practice'));
 }
 
@@ -99,6 +99,7 @@ function startDaily(date = L.utcDate()) {
 }
 function begin(st, state) {
   cur = st;
+  app.classList.toggle('daily', !!st.daily);
   G = state;
   shownGot = { ...G.got };
   tutorStep = 0;
@@ -280,8 +281,8 @@ function showResult(win) {
   } else if (win) {
     const d = DISTRICTS[st.district - 1];
     const lastInDistrict = STAGES.filter((x) => x.district === d.id).at(-1) === st;
-    const extra = isLast && allLit ? '\n— 街じゅうの16の看板に、灯りが戻りました。'
-      : lastWasNew && lastInDistrict ? `\n— ${d.name}の4軒に灯りが戻った！ ${DISTRICTS[d.id]?.name ? `次は${DISTRICTS[d.id].name}へ。` : ''}` : '';
+    const extra = isLast && allLit ? '\n\n街じゅうの16の看板に、灯りが戻りました。'
+      : lastWasNew && lastInDistrict ? `\n\n${d.name}の4軒に灯りが戻った！ ${DISTRICTS[d.id]?.name ? `次は${DISTRICTS[d.id].name}へ。` : ''}` : '';
     $('resultLetter').textContent = st.letter + extra;
   }
   if (win) { const p = sheet.querySelector('.pillar'); p.classList.remove('go'); void p.offsetWidth; if (!calm) p.classList.add('go'); }
@@ -789,10 +790,12 @@ function buildShopList() {
   const tabs = $('districtTabs'); tabs.innerHTML = '';
   for (const d of DISTRICTS) {
     const lit = STAGES.filter((st) => st.district === d.id && isRepaired(st.id)).length;
-    const t = document.createElement('button'); t.type = 'button'; t.className = `tab${d.id === mapDistrict ? ' on' : ''}`;
+    const first = STAGES.findIndex((st) => st.district === d.id);
+    const locked = !isUnlocked(first);
+    const t = document.createElement('button'); t.type = 'button'; t.className = `tab${d.id === mapDistrict ? ' on' : ''}${locked ? ' locked' : ''}`;
     t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(d.id === mapDistrict));
     t.style.setProperty('--c', d.glow);
-    t.innerHTML = `<span>${d.name}</span><small>${lit}/4</small>`;
+    t.innerHTML = `<span>${d.name}</span><small>${locked ? '🔒まだ' : `${lit}/4`}</small>`;
     t.addEventListener('click', () => { mapDistrict = d.id; buildShopList(); });
     tabs.append(t);
   }
@@ -806,8 +809,9 @@ function buildShopList() {
     b.className = `shop${fixed ? ' lit' : ' dark'}${open ? '' : ' locked'}`;
     b.style.setProperty('--glow', signGlow(st.sign));
     const medals = (rec?.medals || []).map((m, k) => m || prc?.medals?.[k]);
-    const stars = [0, 1, 2].map((k) => `<i class="${medals[k] || prc?.medals?.[k] ? 'got' : ''}">★</i>`).join('');
-    const recLine = rec ? `最高${rec.bestChain}連鎖・残り${rec.bestLeft}組` : prc ? `練習：${prc.bestChain}連鎖・残り${prc.bestLeft}組` : open ? '未修理' : '前の店を直すと行ける';
+    const idx = [0].concat(st.medals?.left != null ? [1] : [], st.medals?.chain != null ? [2] : []);
+    const stars = idx.map((k) => `<i class="${medals[k] || prc?.medals?.[k] ? 'got' : ''}">★</i>`).join('');
+    const recLine = rec ? `最高${rec.bestChain}連鎖・残り${rec.bestLeft}組` : prc ? `練習：${prc.bestChain}連鎖・残り${prc.bestLeft}組` : open ? '<b class="go">▶ 修理しに行く</b>' : `${STAGES[i - 1].shop}を直すと行ける`;
     b.innerHTML = `<img src="${signUrl(st.sign)}" alt=""><span class="nm">${st.id}. ${open || fixed ? st.shop : '？？？'}</span><span class="md">${fixed ? stars : ''}</span><span class="rc">${recLine}</span>`;
     b.setAttribute('aria-label', `${st.id}. ${open ? st.shop : '未解放の店'} ${fixed ? '修理済み' : open ? '未修理' : '前の店を直すと行ける'}`);
     if (open) b.addEventListener('click', () => startStage(i));
@@ -844,27 +848,32 @@ async function makeShareImage() {
   ctx.strokeStyle = 'rgba(220,230,245,.22)'; ctx.lineWidth = 1.2;
   let sd = 3; const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
   for (let i = 0; i < 160; i++) { const x = rnd() * W; const y = rnd() * H; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4, y - 22); ctx.stroke(); }
-  // 左：実際の最後の盤面
-  const cell = 34; const bx = 60; const by = 112;
-  ctx.fillStyle = 'rgba(12,11,18,.82)'; ctx.beginPath(); ctx.roundRect(bx - 12, by - 12, cell * 6 + 24, cell * 12 + 24, 16); ctx.fill();
-  for (let x = 0; x < 6; x++) for (let y = 0; y < Math.min(12, G.cols[x].length); y++) {
-    const ch = G.cols[x][y]; drawBulb(ctx, ch, bx + x * cell, by + (11 - y) * cell, cell, ch === ch.toUpperCase() ? 'lit' : 'rust');
-  }
   // 看板
   if (signImg) {
     const h = 330; const w = h * (signImg.width / signImg.height || 0.9);
     ctx.save(); ctx.shadowColor = signGlow(st.sign, 1); ctx.shadowBlur = 40;
     ctx.drawImage(signImg, 820 - w / 2, 60, w, h); ctx.restore();
   }
+  // 左：作品名と、通常／練習
+  ctx.save(); ctx.textAlign = 'left'; ctx.shadowColor = '#000'; ctx.shadowBlur = 10;
+  ctx.fillStyle = 'rgba(12,11,18,.72)'; ctx.beginPath(); ctx.roundRect(40, 40, 420, 190, 18); ctx.fill();
+  ctx.fillStyle = '#f2efe8'; ctx.font = '800 34px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif'; ctx.fillText('雨の街の', 70, 100);
+  ctx.fillStyle = '#fff'; ctx.shadowColor = '#ff3b4e'; ctx.shadowBlur = 24; ctx.font = '900 54px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif'; ctx.fillText('ネオン修理屋', 70, 166);
+  ctx.shadowColor = '#000'; ctx.shadowBlur = 6; ctx.fillStyle = mode === 'practice' ? '#9ff' : '#ffd23a'; ctx.font = '700 24px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
+  ctx.fillText(st.daily ? '日替わり（みんな同じ盤面）' : mode === 'practice' ? '練習モード（ゆっくり）' : '通常モード', 70, 208);
+  ctx.restore();
+  {
+  }
   // 文字
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8;
   ctx.font = '900 46px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
   ctx.fillText(st.daily ? `日替わり ${st.daily}` : `${st.shop}に灯りが戻った`, 820, 440);
   ctx.font = '800 34px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
-  const stats = st.daily ? `最大${G.maxChain}連鎖 ・ ${G.score}点` : `最大${G.maxChain}連鎖 ・ 残り${L.piecesLeft(G)}組`;
-  ctx.fillStyle = '#ffd23a'; ctx.fillText(stats + (mode === 'practice' ? '（練習）' : ''), 820, 494);
-  ctx.font = '700 26px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif'; ctx.fillStyle = '#e8e4dc';
-  ctx.fillText('雨の街のネオン修理屋', 820, 572);
+  const ch = G.maxChain >= 2 ? `最大${G.maxChain}連鎖 ・ ` : '';
+  const stats = st.daily ? `${ch}${G.score}点` : `${ch}残り${L.piecesLeft(G)}組`;
+  ctx.fillStyle = '#ffd23a'; ctx.fillText(stats, 820, 494);
+  const got = L.medalsOf(st, G).filter(Boolean).length; const all = 1 + (st.medals?.left != null) + (st.medals?.chain != null);
+  if (!st.daily) { ctx.font = '700 28px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif'; ctx.fillStyle = '#e8e4dc'; ctx.fillText(`メダル ${'★'.repeat(got)}${'☆'.repeat(all - got)}`, 820, 548); }
   ctx.shadowBlur = 0;
   return cv;
 }
@@ -919,7 +928,8 @@ function ogScene() {
   updateOrder(); updateSign(false);
   piece.y = 8.4; piece.col = 4; piece.rot = 0; piece.waiting = true;
   $('hint').innerHTML = '下の<span class="r">赤</span>が消えて、水色が落ちて<b>2連鎖！</b>';
-  const el = $('chainPop'); el.textContent = '2連鎖！'; el.style.opacity = '1'; el.style.transform = 'translate(-50%,-50%) scale(1)';
+  const el = $('chainPop'); el.textContent = '2連鎖！'; el.style.opacity = '1'; el.style.top = '62%'; el.style.left = '30%'; el.style.transform = 'translate(-50%,-50%) scale(1)';
+  app.classList.add('og');
   $('streetGlow').style.opacity = '.5';
   boardDirty = true;
 }
