@@ -97,6 +97,15 @@ function spawn() {
 }
 
 const pieceStr = () => L.cycle(L.current(G), piece.rot);
+// 入れ替えの動き：いちばん上の電球が横を通って下へ移り、下の2つが1段ずつ上がる（回転ではないと見て分かるように）
+const SWAP_MS = 170;
+function swapOffset(j, k) {
+  // j：入れ替え後の上からの順（0=上）。戻り値は [横のずれ（マス）, 縦のずれ（段。+で上）]
+  const e = 1 - (1 - k) * (1 - k);
+  if (k >= 1) return [0, 0];
+  if (j === 2) return [Math.sin(Math.PI * e) * 0.55, 2 * (1 - e)];
+  return [0, -(1 - e)];
+}
 const landY = () => G.cols[piece.col].length;
 
 // ---------- 操作 ----------
@@ -121,7 +130,7 @@ function moveTo(col) {
 }
 function rotate() {
   if (!canAct()) return;
-  piece.rot = (piece.rot + 1) % 3; wake(); touchLock();
+  piece.rot = (piece.rot + 1) % 3; piece.swapAt = performance.now(); wake(); touchLock();
   sfx.cycle(); boardDirty = true; updateHint();
 }
 function hardDrop() {
@@ -266,18 +275,18 @@ function updateHint() {
   const p = piece ? pieceStr() : '';
   const bottom = p[2];
   if (st.guide === 'cycle' && G.used === 0 && piece) {
-    if (bottom !== 'R') return setHint('看板に要るのは<span class="r">赤</span>3つ。<b>↻ 回す</b>で<span class="r">赤</span>をいちばん下へ', ['btnCycle'], true);
+    if (bottom !== 'R') return setHint('看板に要るのは<span class="r">赤</span>3つ。<b>⇅ 入れ替え</b>で<span class="r">赤</span>をいちばん下へ（上の電球が下へ移る）', ['btnCycle'], true);
     if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>。<span class="r">赤</span>2つのとなりへ`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
     return setHint('点線が落ちる場所。<b>⤓ 落とす</b>と赤が3つ並ぶ！', ['btnDrop'], true);
   }
   if (st.guide === 'chain' && G.used === 0 && piece) {
     if (piece.col < 4) return setHint(`▶ をあと<b>${4 - piece.col}回</b>。<span class="r">赤</span>が横に3つ並ぶ`, ['btnRight'], true);
-    if (bottom !== 'R') return setHint('<b>↻ 回す</b>で<span class="r">赤</span>を下に', ['btnCycle'], true);
+    if (bottom !== 'R') return setHint('<b>⇅ 入れ替え</b>で<span class="r">赤</span>を下に', ['btnCycle'], true);
     if (piece.col > 4) return setHint('◀ で1つ左へ', ['btnLeft'], true);
     return setHint('<b>⤓ 落とす</b>。赤が消えたら、上の水色が落ちて…？', ['btnDrop'], true);
   }
   if (st.guide === 'diagonal' && G.used === 0 && piece) {
-    if (bottom !== 'B') return setHint('<b>斜め</b>にそろえても消える。<b>↻ 回す</b>で水色を下に', ['btnCycle'], true);
+    if (bottom !== 'B') return setHint('<b>斜め</b>にそろえても消える。<b>⇅ 入れ替え</b>で水色を下に', ['btnCycle'], true);
     if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>（水色が斜めに並ぶ場所へ）`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
     return setHint('水色が<b>斜め</b>に3つ。<b>⤓ 落とす</b>', ['btnDrop'], true);
   }
@@ -329,9 +338,11 @@ function drawBoard(now) {
   if (piece && phase === 'fall') {
     const p = pieceStr(); const ly = landY();
     if (piece.y - ly > 0.05) for (let i = 0; i < 3; i++) drawBulb(ctx, p[2 - i], piece.col * cell, yPix(ly + i), cell, 'ghost');
+    const sk = piece.swapAt ? Math.min(1, (now - piece.swapAt) / SWAP_MS) : 1;
     for (let i = 0; i < 3; i++) {
-      const row = piece.y + i;
-      drawBulb(ctx, p[2 - i], piece.col * cell, (L.HEIGHT - 1 - row) * cell, cell);
+      const [dx, dy] = calm ? [0, 0] : swapOffset(2 - i, sk);
+      const row = piece.y + i + dy;
+      drawBulb(ctx, p[2 - i], (piece.col + dx) * cell, (L.HEIGHT - 1 - row) * cell, cell);
     }
     if (piece.waiting && !calm) {
       const a = 0.35 + 0.25 * Math.sin(now / 220);
@@ -504,11 +515,12 @@ function drawDemo(now) {
   for (let i = 0; i < 3; i++) {
     const ch = piece0[2 - i];
     if (cleared && i === 0 && !flash) continue;
-    const y = oy - (baseRow + i) * c;
-    drawBulb(ctx, ch, ox + 2 * c, Math.max(topY, y), c, flash && i === 0 ? 'flash' : 'lit');
+    const [dx, dy] = swapOffset(2 - i, t < 900 ? 1 : Math.min(1, (t - 900) / 260));
+    const y = oy - (baseRow + i + dy) * c;
+    drawBulb(ctx, ch, ox + (2 - dx) * c, Math.max(topY, y), c, flash && i === 0 ? 'flash' : 'lit');
   }
   ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'left';
-  const label = t < 900 ? '' : t < 1300 ? '↻ 回す' : t < 1800 ? '⤓ 落とす' : '3つで消える！';
+  const label = t < 900 ? '' : t < 1300 ? '⇅ 入れ替え' : t < 1800 ? '⤓ 落とす' : '3つで消える！';
   ctx.fillText(label, 6, 18);
 }
 
@@ -541,7 +553,7 @@ bindHold($('btnRight'), () => move(1), { repeat: true });
 bindHold($('btnCycle'), () => rotate());
 bindHold($('btnDrop'), () => { softLatch = false; }, { onHoldStart: () => setSoft(true), onHoldEnd: () => setSoft(false), onTap: () => hardDrop() });
 
-// 盤面を直接さわる：列をタップ＝その列へ、組そのものをタップ＝回す、下へはらう＝落とす
+// 盤面を直接さわる：列をタップ＝その列へ、組そのものをタップ＝入れ替え、下へはらう＝落とす
 (() => {
   const cv = $('board'); let sx = 0; let sy = 0; let st = 0;
   cv.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; st = performance.now(); sfx.unlock(); });
