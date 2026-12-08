@@ -8,7 +8,7 @@ AIの置き換えではなく、機械的な状態判断をAIから分離する�
 - Claude Code: 既存Routinesで試作、修正、本制作。人間のみマージ。
 
 ## 見方
-スマホでは [管理Issue #118](https://github.com/ToramaruA/game-arcade/issues/118) を開く。Actions → Game arcade orchestration → 最新の実行 → Summary でも確認できる。手動実行はmainのみ。管理Issueの本文を更新するだけで、AI起動・公開は行わない。Issue/PRイベント・Clef完了・毎日06:15 JSTに更新。修正依頼は従来通り [FIX] Issue を作る。管理Issue自体を閉じたりマーカーを消したりすると更新を停止する。
+スマホでは [管理Issue #118](https://github.com/ToramaruA/game-arcade/issues/118) を開く。Actions → Game arcade orchestration → 最新の実行 → Summary でも確認できる。手動実行はmainのみ。管理Issueの本文を更新するだけで、AI起動・公開は行わない。Issueイベント・Clef完了・CI完了・Claude起動管理完了・毎日06:15 JSTに更新。PRのdraft状態だけが変わる場合は次の更新または手動実行で反映する。pull_request_targetで観測された起動失敗を避けるためそのトリガーを廃止し、信頼済みmainからのworkflow_runに変更。修正依頼は従来通り [FIX] Issue を作る。管理Issue自体を閉じたりマーカーを消したりすると更新を停止する。
 idleはopen記録がないことだけを意味し、AIが停止中であることや新規企画の起動許可を保証しない。
 game-pr-openは試作承認待ちか最終確認待ちかをPRで確認する。
 conflictまたは取得失敗では自動審査を進めず、記録を確認する。
@@ -19,7 +19,11 @@ conflictまたは取得失敗では自動審査を進めず、記録を確認す
 
 AIの担当は現状を表示するだけ。切替可能にする際は企画・審査・制作の接続処理を独立させ、対応済みのモデルだけを選択可能にする。料金や権限の確認なしに切り替えない。
 
-## 次の段階（未実装）
+## 移行設定
+- [Clef無料枠復旧](clef-recovery-migration.md)：プレビューから切替。
+- [Claude起動管理](claude-dispatch-migration.md)：プレビューから切替。
+
+## 次の段階（本番切替・未実装）
 1. Clef無料枠復旧・再試行と結果の永続記録を管理側へ移す。実動確認まで09:00タスクを無効化しない。
 2. Claude公式APIトリガーを検証。Routinesを二重起動しないよう切替前に試験する。トークンはGitHub Secretsにのみ保管。
 3. ChatGPT個人用タスクの公式直接起動方法が確認できるまでPRコメント橋渡しを残す。別API課金が必要ならオーナーに相談する。

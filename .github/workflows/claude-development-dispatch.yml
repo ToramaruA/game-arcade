@@ -1,0 +1,43 @@
+name: Claude development dispatch
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: '既存のGAME/FIX Issue番号（手動はプレビューのみ）'
+        required: true
+        type: string
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+concurrency:
+  group: claude-dispatch-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'ToramaruA/game-arcade' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'ToramaruA' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.issue.user.login == 'ToramaruA' &&
+        (startsWith(github.event.issue.title, '[GAME] ') ||
+         startsWith(github.event.issue.title, '[FIX] '))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/claude-dispatch.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLAUDE_DISPATCH_MODE: ${{ vars.CLAUDE_DISPATCH_MODE }}
+          CLAUDE_ROUTINE_FIRE_URL: ${{ secrets.CLAUDE_ROUTINE_FIRE_URL }}
+          CLAUDE_ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
