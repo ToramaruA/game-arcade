@@ -2,12 +2,16 @@ name: Game arcade orchestration
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '15 21 * * *' # 06:15 JST, daily freshness check
   push:
     branches: [main]
     paths:
       - '.github/workflows/game-orchestration.yml'
       - 'scripts/game-orchestrator*.mjs'
       - 'scripts/clef-game-judge-issue.mjs'
+  issue_comment:
+    types: [created]
   issues:
     types: [opened, edited, closed, reopened]
   pull_request_target:
@@ -18,27 +22,29 @@ on:
 
 permissions:
   contents: read
-  issues: read
+  issues: write
   pull-requests: read
 
 concurrency:
   group: game-orchestration-status
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   status:
     if: >-
       github.repository == 'ToramaruA/game-arcade' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       github.event_name == 'schedule' ||
        github.event_name == 'push' ||
        github.event_name == 'workflow_run' ||
        startsWith(github.event.issue.title, '[GAME] ') ||
+       startsWith(github.event.issue.title, '[FIX] ') ||
        startsWith(github.event.issue.title, '[CLEF-REVIEW] ') ||
        startsWith(github.event.pull_request.title, '[GAME] '))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      # Never execute PR head code or downloaded artifacts.
+      # Only trusted main code; never execute PR head code or downloaded artifacts.
       - uses: actions/checkout@v4
         with:
           ref: refs/heads/main
