@@ -100,6 +100,7 @@ function startDaily(date = L.utcDate()) {
 function begin(st, state) {
   cur = st;
   app.classList.toggle('daily', !!st.daily);
+  { const cp = $('chainPop'); cp.classList.remove('show'); cp.textContent = ''; $('pops').innerHTML = ''; }
   G = state;
   shownGot = { ...G.got };
   tutorStep = 0;
@@ -285,6 +286,8 @@ function showResult(win) {
       : lastWasNew && lastInDistrict ? `\n\n${d.name}の4軒に灯りが戻った！ ${DISTRICTS[d.id]?.name ? `次は${DISTRICTS[d.id].name}へ。` : ''}` : '';
     $('resultLetter').textContent = st.letter + extra;
   }
+  // 落とすの連打がそのまま結果画面のボタンに入らないよう、出た直後は少しだけ押せなくする
+  sheet.classList.add('arming'); setTimeout(() => sheet.classList.remove('arming'), 700);
   if (win) { const p = sheet.querySelector('.pillar'); p.classList.remove('go'); void p.offsetWidth; if (!calm) p.classList.add('go'); }
   sheet.hidden = false;
 }

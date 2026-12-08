@@ -267,3 +267,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .title-inner::before { content: ""; position: absolute; inset: -40px -18px 0; z-index: -1; background: radial-gradient(80% 70% at 50% 55%, rgba(14,13,20,.78), rgba(14,13,20,0) 75%); pointer-events: none; }
 .kicker { text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 .lead { word-break: keep-all; overflow-wrap: anywhere; }
+.sheet.arming .btn { pointer-events: none; }

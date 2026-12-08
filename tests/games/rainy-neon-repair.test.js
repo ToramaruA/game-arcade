@@ -238,7 +238,7 @@ test('共有：挑戦リンクに店・seed・ルールの版・モードが入�
   assert.match(challengeUrl({ daily: '2026-12-08' }), /\?daily=2026-12-08&v=\d+$/);
   const s = createState(1); dropPiece(s, 4, 0);
   const text = shareText({ shop: st.shop, maxChain: s.maxChain, left: piecesLeft(s), mode: 'normal' });
-  assert.ok(text.includes('花屋') && text.includes('最大2連鎖') && text.includes(`残り${piecesLeft(s)}組`));
+  assert.ok(text.includes('花屋') && text.includes('最大2連鎖') && text.includes(`電球を${piecesLeft(s)}組残した`));
   assert.ok(shareText({ shop: '喫茶店', maxChain: 1, left: 7, mode: 'practice' }).includes('（練習）'));
   assert.ok(!/https?:/.test(text), '共有文に URL を重ねない（URL は別に渡す）');
 });
@@ -246,5 +246,5 @@ test('共有：挑戦リンクに店・seed・ルールの版・モードが入�
 test('共有文：連鎖が1のときは「最大1連鎖」と書かない', () => {
   const t = shareText({ shop: '喫茶店', maxChain: 1, left: 7, mode: 'normal' });
   assert.ok(!t.includes('連鎖'));
-  assert.ok(t.includes('残り7組'));
+  assert.ok(t.includes('7組残した'));
 });
