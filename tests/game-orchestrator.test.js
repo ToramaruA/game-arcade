@@ -32,3 +32,30 @@ test('paginated inventory and failure',async()=>{
   assert.equal(items.length,101);
   await assert.rejects(listOpen({repo:'ToramaruA/game-arcade',token:'test',fetchImpl:async()=>({ok:false,status:403})}));
 });
+
+import {renderDashboard,reviewInfo,publishDashboard,MARKER} from '../scripts/game-orchestrator-dashboard.mjs';
+const context={checkedAt:'2026-12-08T00:00:00Z',runUrl:'https://github.com/ToramaruA/game-arcade/actions/runs/1'};
+test('dashboard distinguishes draft and ready PR, and unknown state',()=>{
+  const state=classifyOpen([game,pr]);
+  assert.match(renderDashboard({...context,state,pr:{draft:true}}),/試遊確認段階/);
+  assert.match(renderDashboard({...context,state,pr:{draft:false}}),/公開判断段階/);
+  assert.match(renderDashboard({...context,state:{stage:'unavailable'}}),/状態取得に失敗/);
+  assert.match(renderDashboard({...context,state,pr:{draft:true},items:[{...game,title:'[FIX] test'}]}),/修正依頼が未完了/);
+});
+test('only bot results with matching design revision are displayed',()=>{
+  const req={body:JSON.stringify({phase:'design',revision:2})};
+  const c=(revision,status,login='github-actions[bot]')=>({user:{login},body:'<!-- clef-game-design-review:v1 -->\n```json\n'+JSON.stringify({schema_version:1,phase:'design',revision,status})+'\n```'});
+  assert.equal(reviewInfo(req,[c(1,'ok'),c(2,'error','other')]).status,'unknown');
+  assert.equal(reviewInfo(req,[c(2,'revise'),c(1,'ok')]).status,'revise');
+});
+test('dashboard updates only the dedicated open owner issue with marker',async()=>{
+  const current={number:118,state:'open',title:'[DASHBOARD] ゲーム開発管理',user:{login:'ToramaruA'},body:MARKER};
+  let writes=0;
+  const api=async(path,options)=>{assert.equal(path,'/issues/118');if(options){writes++;assert.equal(options.method,'PATCH');}else return current;};
+  await publishDashboard({api,body:MARKER});
+  assert.equal(writes,1);
+  for(const change of [{state:'closed'},{body:'other'},{user:{login:'other'}},{pull_request:{}}]){
+    await assert.rejects(publishDashboard({api:async(path,opts)=>{if(opts)writes++;return {...current,...change};},body:MARKER}));
+  }
+  assert.equal(writes,1);
+});
