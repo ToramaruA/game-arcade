@@ -1,5 +1,6 @@
 // Invoked from a restricted GitHub Actions issues event. API credentials are never logged.
 import fs from 'node:fs';
+import {requestKey,recoveryDecision,readReviewComments,latestVerdict,hasAnyClaim,CLAIM} from './clef-quota-recovery.mjs';
 import {listOpen,reviewGate} from './game-orchestrator-core.mjs';
 import {quotaDeferral} from './clef-cloudflare-error.mjs';
 import {findPriorDesignResult} from './clef-review-replay.mjs';
@@ -59,16 +60,25 @@ async function postRelay({repo,token,issueNumber,sourceCommentId,phase,revision,
 
 async function main() {
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
-  const issue = event.issue;
-  if (!issue || !issue.title?.startsWith('[CLEF-REVIEW] ') || issue.user?.login!=='ToramaruA' || issue.state!=='open') {
-    throw new Error('Unauthorized or invalid issue event');
-  }
   const repo = process.env.GITHUB_REPOSITORY;
   if (repo!=='ToramaruA/game-arcade') throw new Error('Wrong repository');
   const token = process.env.GITHUB_TOKEN;
   if (!token) throw new Error('Missing GitHub token');
-  // Verify latest open records before spending quota or relaying stale events.
-  const gate = reviewGate(await listOpen({repo,token}),issue);
+  const eventName=process.env.GITHUB_EVENT_NAME;
+  const recoveryMode=eventName==='schedule'||eventName==='workflow_dispatch';
+  // Manual runs are always previews. Scheduled writes require explicit cutover.
+  const liveRecovery=eventName==='schedule'&&process.env.CLEF_RECOVERY_MODE==='enabled';
+  const items=await listOpen({repo,token});
+  let issue=event.issue;
+  if(recoveryMode){
+    const reviews=items.filter(x=>!x.pull_request&&x.title?.startsWith('[CLEF-REVIEW] '));
+    if(reviews.length!==1){console.log('Recovery: no unique open review');return;}
+    issue=reviews[0];
+  }
+  if (!issue || !issue.title?.startsWith('[CLEF-REVIEW] ') || issue.user?.login!=='ToramaruA' || issue.state!=='open') {
+    throw new Error('Unauthorized or invalid issue event');
+  }
+  const gate = reviewGate(items,issue);
   if (!gate.allowed) {
     console.log('Clef skipped by orchestration gate: '+gate.reason);
     return;
@@ -85,6 +95,33 @@ async function main() {
     designMode = object?.phase === 'design';
   } catch {
     // The original idea-review format may include a JSON code fence.
+  }
+  if(designMode)revision=parseDesignRequest(issue.body).revision;
+  const key=requestKey(issue.body);
+  const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  const comments=await readReviewComments({commentUrl,headers});
+  const current=latestVerdict(comments,{designMode,revision});
+  if(recoveryMode){
+    const recovery=recoveryDecision(comments,{designMode,revision,key});
+    console.log('Clef recovery: '+recovery.reason+'; mode='+(liveRecovery?'enabled':'preview'));
+    if(!recovery.allowed||!liveRecovery)return;
+    if(!reviewGate(await listOpen({repo,token}),issue).allowed){console.log('Recovery cancelled: request changed');return;}
+    // Claim before spending quota. On ambiguous failure, leave claim for human inspection.
+    const claimed=await fetch(commentUrl,{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+      body:JSON.stringify({body:CLAIM+'\\n'+JSON.stringify({source_comment_id:recovery.sourceId,request_sha256:key})}),
+      signal:AbortSignal.timeout(30000)});
+    if(!claimed.ok)throw Error('Recovery claim failed');
+    const claim=await claimed.json();
+    if(claim.user?.login!=='github-actions[bot]'||!Number.isSafeInteger(claim.id))throw Error('Recovery claim unverified');
+  }else if(hasAnyClaim(comments,key)){
+    // An old task may still edit whitespace on the same request. Never call
+    // Clef again after a scheduled claim; replay an existing terminal verdict.
+    if(current?.data?.request_sha256===key&&['ok','revise','deferred','error'].includes(current.data.status)){
+      await postRelay({repo,token,issueNumber:issue.number,sourceCommentId:current.id,
+        phase:designMode?'design':'idea',revision,status:current.data.status});
+    }
+    console.log('Clef event skipped: scheduled recovery owns this request');
+    return;
   }
   // Same-revision retries after relay failure re-use the existing Clef result.
   if (designMode) {
@@ -137,6 +174,7 @@ async function main() {
     const safe = /^(Clef API HTTP \d{3}|Clef .*invalid|Clef response missing answers|.*(missing|invalid|long|schema_version|candidates|IDs|Duplicate|field|JSON object|characters).*)$/.test(msg) ? msg.slice(0,160) : 'review failed (inspect protected workflow logs)';
     decision = {schema_version:1,...(designMode ? {phase:'design',revision} : {}),status:'error',reason:safe};
   }
+  decision.request_sha256=key;
   const post = await fetch(commentUrl,{
     method:'POST',
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},
