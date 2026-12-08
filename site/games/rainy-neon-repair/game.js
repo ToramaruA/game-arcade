@@ -312,7 +312,7 @@ function layout() {
   cv.width = w * dpr; cv.height = h * dpr; cv.style.width = `${w}px`; cv.style.height = `${h}px`;
   geo = { cell, w, h, dpr };
   bg = null; boardDirty = true;
-  const nx = $('next'); nx.width = 64 * dpr; nx.height = 120 * dpr;
+  const nx = $('next'); nx.width = 64 * dpr; nx.height = 100 * dpr;
   streetRain.resize(); titleRain.resize();
   const fx = $('fx'); fx.width = innerWidth * dpr; fx.height = innerHeight * dpr;
   drawNext();
@@ -390,7 +390,7 @@ function drawAnim(ctx, now) {
 function drawNext() {
   const cv = $('next'); if (!cv || !G) return;
   const ctx = cv.getContext('2d'); const dpr = geo.dpr || 1;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, 64, 120);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, 64, 100);
   const nexts = L.nextPieces(G);
   const s = 18;
   nexts.forEach((p, j) => {
