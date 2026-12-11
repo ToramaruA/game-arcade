@@ -68,7 +68,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sign { position: absolute; right: 10px; top: 6px; bottom: 6px; width: 46%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
 .sign img { position: absolute; top: 0; height: calc(100% - 40px); max-width: 100%; object-fit: contain; user-select: none; }
 .sign-dim { filter: grayscale(1) brightness(.38) contrast(1.2); }
-.sign-lit { filter: drop-shadow(0 0 10px var(--glow, rgba(255,59,78,.9))) saturate(1.2); clip-path: inset(100% 0 0 0); transition: clip-path .5s ease-out; }
+.sign-lit { filter: drop-shadow(0 0 10px var(--glow, rgba(255,59,78,.9))) saturate(1.2); clip-path: inset(100% -40% -40% -40%); transition: clip-path .5s ease-out; }
 .sign.flicker .sign-lit { animation: flick .35s 2; }
 @keyframes flick { 0% { opacity: 1; } 30% { opacity: .35; } 55% { opacity: 1; } 75% { opacity: .6; } }
 .sign.done .sign-lit { animation: bloom 1.4s ease-out; }

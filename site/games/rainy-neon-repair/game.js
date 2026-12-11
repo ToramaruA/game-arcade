@@ -324,7 +324,9 @@ function updateSign(flicker, force) {
   const p = force ?? signProgress();
   // 下から灯る。少しでも進んだら最低でも1割は見せる
   const shown = p <= 0 ? 0 : 0.12 + 0.88 * p;
-  $('signLit').style.clipPath = `inset(${((1 - shown) * 100).toFixed(1)}% 0 0 0)`;
+  // 左右と下は切らない（光が四角く切れないように）。全部灯ったら上も開ける
+  const top = shown >= 1 ? -40 : (1 - shown) * 100;
+  $('signLit').style.clipPath = `inset(${top.toFixed(1)}% -40% -40% -40%)`;
   if (flicker && !calm) { const s = $('sign'); s.classList.remove('flicker'); void s.offsetWidth; s.classList.add('flicker'); }
 }
 
