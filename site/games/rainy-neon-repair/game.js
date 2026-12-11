@@ -358,13 +358,13 @@ function updateHint() {
     return setHint(`点線が落ちる場所。<b class="k-drop">${ICON_DROP}落とす</b>と赤が3つ並ぶ！`, ['btnDrop'], true);
   }
   if (st.guide === 'chain' && G.used === 0 && piece) {
-    if (piece.col < 4) return setHint(`▶ をあと<b>${4 - piece.col}回</b>。<span class="r">赤</span>が横に3つ並ぶ`, ['btnRight'], true);
+    if (piece.col < 4) return setHint(`▶ をあと<b>${4 - piece.col}回</b>（盤面を横になぞっても動く）。<span class="r">赤</span>が横に3つ並ぶ`, ['btnRight'], true);
     if (bottom !== 'R') return setHint(`<b class="k-swap">${ICON_SWAP}入れ替え</b>で<span class="r">赤</span>を下に`, ['btnCycle'], true);
     if (piece.col > 4) return setHint('◀ で1つ左へ', ['btnLeft'], true);
     return setHint(`<b class="k-drop">${ICON_DROP}落とす</b>。赤が消えたら、上の水色が落ちて…？`, ['btnDrop'], true);
   }
   if (st.guide === 'diagonal' && G.used === 0 && piece) {
-    if (bottom !== 'B') return setHint(`<b>斜め</b>にそろえても消える。<b class="k-swap">${ICON_SWAP}入れ替え</b>で水色を下に`, ['btnCycle'], true);
+    if (bottom !== 'B') return setHint(`<b>斜め</b>にそろえても消える。<b class="k-swap">${ICON_SWAP}入れ替え</b>（盤面をタップでも）で水色を下に`, ['btnCycle'], true);
     if (piece.col !== 2) return setHint(`${piece.col < 2 ? '▶' : '◀'} をあと<b>${Math.abs(piece.col - 2)}回</b>（水色が斜めに並ぶ場所へ）`, [piece.col < 2 ? 'btnRight' : 'btnLeft'], true);
     return setHint(`水色が<b>斜め</b>に3つ。<b class="k-drop">${ICON_DROP}落とす</b>`, ['btnDrop'], true);
   }

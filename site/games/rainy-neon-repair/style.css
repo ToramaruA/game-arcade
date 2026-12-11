@@ -105,15 +105,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hint.pulse { animation: hintPulse 1.6s infinite; }
 @keyframes hintPulse { 50% { text-shadow: 0 0 12px rgba(39,227,224,.8); } }
 
-/* テトリスの携帯機のように、左手は十字キー（◀ ▶ と、その下に ▼速く）、右手は 入れ替え（大きく右下）。
-   一気に落とす「落とす」は、入れ替えの上に離して置く。速く（押している間だけ）と落とす（一気に）は別のボタンにして、押す長さで意味が変わらないようにする */
-.controls { order: 4; display: grid; grid-template-columns: 1fr 1fr 18px 1.5fr; grid-template-rows: 40px 14px 40px;
-  grid-template-areas: "L R . D" "L R . C" "S S . C"; gap: 8px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
+/* テトリスと同じ分け方：左手は十字キー（上＝落とす、左右＝移動、下＝速く）、右手は入れ替えだけ。
+   入れ替えと落とすを別の手にして、押し間違えないようにする。速く（押している間だけ）と落とす（一気に）も別のボタン */
+.controls { order: 4; display: grid; grid-template-columns: 1fr .9fr 1fr 16px 1.3fr; grid-template-rows: 40px 58px;
+  grid-template-areas: ". D . . C" "L S R . C"; gap: 8px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
 #btnLeft { grid-area: L; height: auto; }
 #btnRight { grid-area: R; height: auto; }
-#btnSoft { grid-area: S; height: auto; flex-direction: row; gap: 6px; font-size: 16px; }
+#btnSoft { grid-area: S; height: auto; font-size: 18px; }
 #btnSoft small { margin-top: 0; }
-#btnDrop { grid-area: D; height: auto; flex-direction: row; gap: 6px; font-size: 20px; }
+#btnDrop { grid-area: D; height: auto; font-size: 17px; }
+#btnDrop small, #btnSoft small { white-space: nowrap; line-height: 1.1; }
 #btnDrop small { margin-top: 0; }
 #btnCycle { grid-area: C; height: auto; }
 .ctl { position: relative; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.2); background: linear-gradient(180deg, #2c2a37, #1d1b26);
