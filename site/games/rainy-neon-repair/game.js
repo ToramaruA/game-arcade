@@ -131,7 +131,7 @@ function begin(st, state) {
 }
 
 function spawn() {
-  piece = { col: L.SPAWN_COL, y: L.ROWS, rot: 0, waiting: G.used === 0, lock: 0, ext: 0, landed: false };
+  piece = { col: L.SPAWN_COL, y: L.ROWS, born: performance.now(), rot: 0, waiting: G.used === 0, lock: 0, ext: 0, landed: false };
   phase = 'fall';
   if (G.cols[L.SPAWN_COL].length > L.ROWS) { G.result = 'lose'; G.reason = 'overflow'; finish(); return; }
   boardDirty = true; bg = null;
@@ -178,8 +178,11 @@ function rotate() {
   piece.rot = (piece.rot + 1) % 3; piece.swapAt = performance.now(); wake(); touchLock();
   sfx.cycle(); boardDirty = true; updateHint();
 }
-function hardDrop() {
+// 指での「落とす」は、出てきたばかりの組には効かない（2回押してしまい、次の組まで落とす事故を防ぐ）
+const DROP_GUARD_MS = 250;
+function hardDrop({ touch = false } = {}) {
   if (!canAct()) return;
+  if (touch && performance.now() - piece.born < DROP_GUARD_MS) return;
   piece.y = landY(); wake();
   lockPiece();
 }
@@ -341,7 +344,7 @@ function updateHud() {
 
 function setHint(html, focus = [], pulse = false) {
   const h = $('hint'); h.innerHTML = html; h.classList.toggle('pulse', pulse);
-  for (const id of ['btnLeft', 'btnRight', 'btnCycle', 'btnDrop']) $(id).classList.toggle('focus', focus.includes(id));
+  for (const id of ['btnLeft', 'btnRight', 'btnSoft', 'btnCycle', 'btnDrop']) $(id).classList.toggle('focus', focus.includes(id));
 }
 function updateHint() {
   if (!G || phase === 'over') return;
@@ -677,7 +680,7 @@ function drawDemo(now) {
 }
 
 // ---------- 入力 ----------
-function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap } = {}) {
+function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap, onRelease } = {}) {
   let timer = null; let rep = null; let held = false; let down = false;
   const start = (e) => {
     e.preventDefault(); sfx.unlock();
@@ -690,6 +693,7 @@ function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap }
     if (!down) return; down = false; el.classList.remove('held');
     clearTimeout(timer); clearInterval(rep);
     if (onHoldStart) { if (held) onHoldEnd?.(); else onTap?.(); }
+    onRelease?.();
     if (e) e.preventDefault();
   };
   el.addEventListener('pointerdown', start);
@@ -698,26 +702,52 @@ function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap }
   el.addEventListener('pointerleave', end);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   // キーボードで押したとき（Enter/Space）
-  el.addEventListener('click', (e) => { if (e.detail === 0) { if (onPress) onPress(); onTap?.(); } });
+  el.addEventListener('click', (e) => { if (e.detail === 0) { if (onPress) onPress(); onTap?.(); onRelease?.(); } });
 }
 bindHold($('btnLeft'), () => move(-1), { repeat: true });
 bindHold($('btnRight'), () => move(1), { repeat: true });
 bindHold($('btnCycle'), () => rotate());
-bindHold($('btnDrop'), () => { softLatch = false; }, { onHoldStart: () => setSoft(true), onHoldEnd: () => setSoft(false), onTap: () => hardDrop() });
-
-// 盤面を直接さわる：列をタップ＝その列へ、組そのものをタップ＝入れ替え、下へはらう＝落とす
+// ▼速く：押している間だけ速く落ちる（離せば元の速さ）
+bindHold($('btnSoft'), () => { softLatch = false; setSoft(true); }, { onRelease: () => setSoft(false) });
+// 落とす：指を離したときに一気に落とす。押したまま指をずらして外せば取り消せる
 (() => {
-  const cv = $('board'); let sx = 0; let sy = 0; let st = 0;
-  cv.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; st = performance.now(); sfx.unlock(); });
-  cv.addEventListener('pointerup', (e) => {
-    if (!canAct()) return;
-    const dy = e.clientY - sy; const dx = e.clientX - sx;
-    if (dy > 50 && Math.abs(dy) > Math.abs(dx) * 1.5 && performance.now() - st < 450) { hardDrop(); return; }
-    if (Math.abs(dx) > 30 || Math.abs(dy) > 30) return;
-    const r = cv.getBoundingClientRect();
-    const col = Math.floor((e.clientX - r.left) / geo.cell);
-    if (col === piece.col) rotate(); else moveTo(Math.max(0, Math.min(L.COLS - 1, col)));
+  const el = $('btnDrop'); let down = false;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); down = true; el.classList.add('held'); });
+  const cancel = () => { down = false; el.classList.remove('held'); };
+  el.addEventListener('pointerup', (e) => { e.preventDefault(); if (down) { cancel(); hardDrop({ touch: true }); } });
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('click', (e) => { if (e.detail === 0) hardDrop(); });
+})();
+
+// 盤面を直接さわる（テトリスのスマホ版と同じ）：
+// 横になぞる＝指について1列ずつ動く／軽くタップ＝入れ替え／下へ強くはらう＝落とす
+(() => {
+  const cv = $('board'); let g = null;
+  cv.addEventListener('pointerdown', (e) => {
+    sfx.unlock();
+    g = { x: e.clientX, y: e.clientY, t: performance.now(), col: piece ? piece.col : 0, moved: false, id: e.pointerId };
+    try { cv.setPointerCapture(e.pointerId); } catch { /* */ }
   });
+  cv.addEventListener('pointermove', (e) => {
+    if (!g || e.pointerId !== g.id || !canAct()) return;
+    const dx = e.clientX - g.x;
+    const steps = Math.trunc(dx / (geo.cell * 0.8));
+    if (!g.moved && Math.abs(dx) < 14) return;
+    const target = Math.max(0, Math.min(L.COLS - 1, g.col + steps));
+    if (target !== piece.col) { moveTo(target); g.moved = true; }
+  });
+  const up = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const gg = g; g = null;
+    if (e.type === 'pointercancel' || !canAct() || gg.moved) return;
+    const dx = e.clientX - gg.x; const dy = e.clientY - gg.y; const ms = performance.now() - gg.t;
+    if (dy > 70 && dy > Math.abs(dx) * 2 && ms < 350) { hardDrop({ touch: true }); return; }
+    if (Math.abs(dx) < 14 && Math.abs(dy) < 14 && ms < 400) rotate();
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
 })();
 
 const keyHeld = new Set();

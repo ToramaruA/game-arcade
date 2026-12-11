@@ -105,13 +105,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hint.pulse { animation: hintPulse 1.6s infinite; }
 @keyframes hintPulse { 50% { text-shadow: 0 0 12px rgba(39,227,224,.8); } }
 
-.controls { order: 4; display: grid; grid-template-columns: 1fr 1fr 18px 1.5fr; grid-template-rows: auto auto; gap: 8px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
-/* 左手で ◀ ▶、右手で 入れ替え（いちばんよく押すので大きく右下）。落とすは入れ替えの上に離して置き、押し間違えで落ちないようにする */
-#btnLeft { grid-column: 1; grid-row: 1 / 3; height: auto; }
-#btnRight { grid-column: 2; grid-row: 1 / 3; height: auto; }
-#btnDrop { grid-column: 4; grid-row: 1; height: 40px; flex-direction: row; gap: 6px; font-size: 20px; }
+/* テトリスの携帯機のように、左手は十字キー（◀ ▶ と、その下に ▼速く）、右手は 入れ替え（大きく右下）。
+   一気に落とす「落とす」は、入れ替えの上に離して置く。速く（押している間だけ）と落とす（一気に）は別のボタンにして、押す長さで意味が変わらないようにする */
+.controls { order: 4; display: grid; grid-template-columns: 1fr 1fr 18px 1.5fr; grid-template-rows: 40px 14px 40px;
+  grid-template-areas: "L R . D" "L R . C" "S S . C"; gap: 8px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
+#btnLeft { grid-area: L; height: auto; }
+#btnRight { grid-area: R; height: auto; }
+#btnSoft { grid-area: S; height: auto; flex-direction: row; gap: 6px; font-size: 16px; }
+#btnSoft small { margin-top: 0; }
+#btnDrop { grid-area: D; height: auto; flex-direction: row; gap: 6px; font-size: 20px; }
 #btnDrop small { margin-top: 0; }
-#btnCycle { grid-column: 4; grid-row: 2; height: 60px; }
+#btnCycle { grid-area: C; height: auto; }
 .ctl { position: relative; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.2); background: linear-gradient(180deg, #2c2a37, #1d1b26);
   box-shadow: 0 4px 0 #0b0a10; font-size: 26px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ctl small { font-size: 11px; letter-spacing: .1em; color: var(--mute); margin-top: -2px; }
@@ -219,8 +223,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .field { grid-column: 2; grid-row: 1; padding: 18px 22px 6px; }
   .hint { grid-column: 2; grid-row: 2; max-width: 520px; }
   .controls { grid-column: 2; grid-row: 3; padding: 4px 22px 4px; }
-  #btnCycle { height: 52px; }
-  #btnDrop { height: 40px; }
   .keys { display: block; grid-column: 2; grid-row: 4; }
   .title-inner { margin-left: auto; margin-right: 6%; width: 470px; padding-bottom: 48px; }
   .title { justify-content: flex-end; }
@@ -229,8 +231,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 @media (max-height: 700px) and (max-width: 859px) {
   .street { height: 132px; }
-  #btnCycle { height: 56px; }
-  #btnDrop { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .logo .l2, .hint.pulse, .ctl.focus { animation: none; }
