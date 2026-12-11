@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>雨の街のネオン修理屋</title>
+  <meta name="description" content="電球を並べ替えて連鎖をつくり、雨に沈んだ街の16の看板に灯りを取り戻す落ち物パズル。">
+  <link rel="canonical" href="https://game-arcade-bdt.pages.dev/games/rainy-neon-repair/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="雨の街のネオン修理屋">
+  <meta property="og:description" content="電球を並べ替えて連鎖をつくり、雨に沈んだ街の16の看板に灯りを取り戻す落ち物パズル。">
+  <meta property="og:url" content="https://game-arcade-bdt.pages.dev/games/rainy-neon-repair/">
+  <meta property="og:image" content="https://game-arcade-bdt.pages.dev/games/rainy-neon-repair/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#16151c">
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="image" href="art/title-street.webp">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app" data-screen="title">
+    <!-- 遊ぶ画面 -->
+    <section id="play" class="play" hidden aria-label="遊ぶ画面">
+      <div class="field">
+        <div class="board-wrap" id="boardWrap">
+          <canvas id="board" class="board" aria-label="盤面"></canvas>
+          <div class="chain-pop" id="chainPop" aria-hidden="true"></div>
+          <div class="pops" id="pops" aria-hidden="true"></div>
+        </div>
+        <aside class="side">
+          <div class="panel next-panel">
+            <span class="label">つぎ</span>
+            <canvas id="next" class="next" aria-label="次の2組"></canvas>
+          </div>
+          <div class="panel meter">
+            <span class="label">残り</span>
+            <span class="big" id="left">8</span><span class="unit">組</span>
+          </div>
+          <div class="panel meter">
+            <span class="label">得点</span>
+            <span class="mid" id="score">0</span>
+          </div>
+          <div class="panel goals"><span class="label">メダル目標</span><span class="stars" id="goalStars"></span></div>
+          <button class="icon-btn" id="pauseBtn" type="button" aria-label="一時停止">Ⅱ</button>
+        </aside>
+      </div>
+
+      <div class="street" id="street">
+        <img class="street-bg" src="art/bg-street.webp" alt="" draggable="false">
+        <div class="street-glow" id="streetGlow"></div>
+        <canvas id="rain" class="rain" aria-hidden="true"></canvas>
+        <div class="shop-head">
+          <span class="district" id="districtName">商店街</span>
+          <strong class="shop-name" id="shopName">喫茶店</strong>
+        </div>
+        <div class="sign" id="sign">
+          <img class="sign-dim" id="signDim" src="art/prop-cafe.webp" alt="" draggable="false">
+          <img class="sign-lit" id="signLit" src="art/prop-cafe.webp" alt="" draggable="false">
+          <div class="order" id="order" aria-label="看板の修理に要る電球"></div>
+        </div>
+      </div>
+
+      <p class="hint" id="hint" aria-live="polite"></p>
+
+      <div class="controls" id="controls">
+        <button class="ctl" id="btnLeft" type="button" aria-label="左へ"><span>◀</span></button>
+        <button class="ctl ctl-cycle" id="btnCycle" type="button" aria-label="入れ替え（いちばん上の電球を下へ）"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="5" r="3"/><circle cx="8" cy="12" r="3"/><circle cx="8" cy="19" r="3"/><path class="ln" d="M12.5 5c8 0 8 14 1.5 14"/><path class="ln" d="M16.5 16.2 13.6 19l2.9 2.8"/></svg><small>入れ替え</small></button>
+        <button class="ctl ctl-drop" id="btnDrop" type="button" aria-label="落とす（一気に下まで。指を離したときに落ちる）"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="ln" d="M12 3v12"/><path class="ln" d="M7 10.5 12 15.5l5-5"/><path class="ln" d="M4 20.5h16"/></svg><small>落とす</small></button>
+        <button class="ctl" id="btnRight" type="button" aria-label="右へ"><span>▶</span></button>
+      </div>
+      <p class="keys">PC：← → 移動 ／ ↑ か Z 入れ替え ／ ↓ 速く ／ Space 落とす ／ Esc 止める</p>
+    </section>
+
+    <!-- タイトル -->
+    <section id="title" class="title" aria-label="タイトル">
+      <img class="title-bg" src="art/title-street.webp" alt="雨の商店街。喫茶店・花屋・書店のネオン看板が濡れた路面に映る" draggable="false">
+      <canvas id="titleRain" class="rain" aria-hidden="true"></canvas>
+      <div class="title-inner">
+        <p class="kicker">落ち物・連鎖パズル</p>
+        <h1 class="logo"><span class="l1">雨の街の</span><span class="l2">ネオン修理屋</span></h1>
+        <p class="lead">3つの電球を<b>並べ替えて落とし</b>、同じ色を<b>3つ</b>そろえて消す。<br>消した光で、消えた看板に灯りが戻る。</p>
+        <canvas id="demo" class="demo" aria-label="遊び方の見本：上の電球を下へ入れ替えて赤を下にし、落とすと、赤が3つ並んで消える"></canvas>
+        <div class="title-buttons">
+          <button class="btn primary" id="startBtn" type="button">修理をはじめる</button>
+          <button class="btn" id="continueBtn" type="button" hidden>つづきから</button>
+          <button class="btn" id="selectBtn" type="button">街の地図</button>
+          <button class="btn" id="dailyBtn" type="button">日替わり</button>
+          <button class="btn ghost small" id="practiceBtn" type="button" aria-pressed="false">練習：なし</button>
+          <button class="btn ghost small" id="soundBtn" type="button" aria-pressed="true">音：あり</button>
+        </div>
+        <p class="proto-note" id="titleProgress">灯った看板 0 / 16</p>
+      </div>
+    </section>
+
+    <!-- 街の地図（店をえらぶ・看板の図鑑・店主の手紙） -->
+    <div class="sheet" id="selectSheet" hidden role="dialog" aria-label="街の地図">
+      <div class="sheet-card map-card">
+        <div class="panorama" id="panorama">
+          <img src="art/title-street.webp" alt="" draggable="false">
+          <div class="pano-dark" id="panoDark"></div>
+          <p class="pano-count" id="panoCount">街の灯り 0 / 16</p>
+        </div>
+        <div class="tabs" id="districtTabs" role="tablist"></div>
+        <div class="shops" id="shopList"></div>
+        <p class="shop-letter" id="shopLetter"></p>
+        <button class="btn ghost" id="selectClose" type="button">もどる</button>
+      </div>
+    </div>
+
+    <!-- 共有 -->
+    <div class="sheet" id="shareSheet" hidden role="dialog" aria-label="結果を共有">
+      <div class="sheet-card">
+        <h2>結果を共有</h2>
+        <img class="share-img" id="shareImg" alt="共有する画像のプレビュー">
+        <p class="share-text" id="shareText"></p>
+        <p class="share-url" id="shareUrl"></p>
+        <button class="btn primary" id="shareGo" type="button">共有する</button>
+        <div class="share-row">
+          <button class="btn" id="shareCopy" type="button">文とURLをコピー</button>
+          <button class="btn" id="shareSave" type="button">画像を保存</button>
+        </div>
+        <p class="share-note" id="shareNote">押したときだけ共有します。自動では投稿しません。</p>
+        <button class="btn ghost" id="shareClose" type="button">とじる</button>
+      </div>
+    </div>
+
+    <!-- 一時停止 -->
+    <div class="sheet" id="pauseSheet" hidden role="dialog" aria-label="一時停止">
+      <div class="sheet-card">
+        <h2>ひと休み</h2>
+        <button class="btn primary" id="resumeBtn" type="button">つづける</button>
+        <button class="btn" id="retryBtn" type="button">この店をやり直す</button>
+        <button class="btn ghost" id="pausePractice" type="button">練習モード：オフ</button>
+        <button class="btn ghost" id="pauseMap" type="button">街の地図</button>
+        <button class="btn ghost" id="pauseSound" type="button">音：あり</button>
+        <button class="btn ghost" id="pauseMotion" type="button">動き：ふつう</button>
+        <button class="btn ghost" id="toTitleBtn" type="button">タイトルへ</button>
+      </div>
+    </div>
+
+    <!-- 結果 -->
+    <div class="sheet result" id="resultSheet" hidden role="dialog" aria-label="結果">
+      <div class="sheet-card">
+        <p class="result-kicker" id="resultKicker">修理完了</p>
+        <h2 id="resultTitle">喫茶店に灯りが戻った</h2>
+        <div class="result-sign"><div class="pillar" aria-hidden="true"></div><img id="resultSign" src="art/prop-cafe.webp" alt=""></div>
+        <p class="letter" id="resultLetter"></p>
+        <dl class="stats" id="resultStats"></dl>
+        <div class="medals" id="medals"></div>
+        <div class="result-buttons">
+          <button class="btn primary" id="nextBtn" type="button">次の店へ</button>
+          <button class="btn share-btn" id="shareBtn" type="button">結果を共有</button>
+          <button class="btn" id="againBtn" type="button">もう一度</button>
+          <button class="btn" id="slowBtn" type="button" hidden>ゆっくり（練習モード）でやり直す</button>
+          <button class="btn ghost" id="resultTitleBtn" type="button">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+
+    <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+  </div>
+  <footer class="arcade-link"><a href="/">Game Arcade</a></footer>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
