@@ -710,9 +710,14 @@ bindHold($('btnCycle'), () => rotate());
 // 落とす：指を離したときに一気に落とす。押したまま指をずらして外せば取り消せる
 (() => {
   const el = $('btnDrop'); let down = false;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); down = true; el.classList.add('held'); });
+  // 見えている丸の中だけを押せる範囲にする（四角い角や、隣のボタンとの隙間を押しても落ちない）
+  const inCircle = (e, extra = 0) => {
+    const r = el.getBoundingClientRect(); const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    return Math.hypot(e.clientX - cx, e.clientY - cy) <= r.width / 2 + extra;
+  };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); if (!inCircle(e)) return; down = true; el.classList.add('held'); });
   const cancel = () => { down = false; el.classList.remove('held'); };
-  el.addEventListener('pointerup', (e) => { e.preventDefault(); if (down) { cancel(); hardDrop({ touch: true }); } });
+  el.addEventListener('pointerup', (e) => { e.preventDefault(); if (down) { cancel(); if (inCircle(e, 10)) hardDrop({ touch: true }); } });
   el.addEventListener('pointerleave', cancel);
   el.addEventListener('pointercancel', cancel);
   el.addEventListener('contextmenu', (e) => e.preventDefault());

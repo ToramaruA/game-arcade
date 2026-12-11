@@ -113,8 +113,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #btnLeft, #btnRight { top: 38px; width: 56px; height: 56px; font-size: 22px; }
 #btnLeft { left: 14px; }
 #btnRight { left: 78px; }
-/* 落とすは ◀▶ の右端（134px）と入れ替えの左端（右から98px）のちょうど真ん中に置く。狭い画面では少し小さく */
-#btnDrop { --d: min(112px, calc(100% - 252px)); left: calc(50% + 18px - var(--d) / 2); top: -6px; width: var(--d); height: auto; aspect-ratio: 1; }
+/* 落とすは ◀▶ の右端（134px）と入れ替えの左端（右から98px）のちょうど真ん中に置き、両隣と約22px あける（指は狙いより少しずれるため）。狭い画面では少し小さく */
+#btnDrop { --d: clamp(64px, calc(100% - 276px), 100px); left: calc(50% + 18px - var(--d) / 2); top: -10px; width: var(--d); height: auto; aspect-ratio: 1; }
+#btnDrop { font-size: 32px; }
+#btnDrop small { font-size: 15px; }
+@media (max-width: 365px) { #btnDrop { font-size: 22px; } #btnDrop small { font-size: 11px; letter-spacing: .04em; } }
 #btnCycle { right: 14px; top: 30px; width: 84px; height: 70px; font-size: 24px; }
 #btnCycle small { font-size: 12px; }
 .ctl { position: relative; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.2); background: linear-gradient(180deg, #2c2a37, #1d1b26);
