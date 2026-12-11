@@ -105,31 +105,39 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hint.pulse { animation: hintPulse 1.6s infinite; }
 @keyframes hintPulse { 50% { text-shadow: 0 0 12px rgba(39,227,224,.8); } }
 
-/* 操作盤：左に ◀ ▶（小さめ）、真ん中にいちばん大きい赤い丸の「落とす」（枠から少しはみ出して目立たせる）、右に横長の「入れ替え」。
-   4つのあいだは約12px あけ、隣を押し間違えないようにする */
+/* 操作盤：左に ◀ ▶ 入れ替え（押し間違えても押し直せる3つ）を同じ大きさで並べ、仕切り線の向こうの右端に、
+   取り返しのつかない「落とす」を1つだけ大きな赤い丸で置く（枠から少しはみ出して目立たせる）。入れ替えと落とすの間は約28px */
 .controls { order: 4; position: relative; height: 128px; flex: 0 0 128px; margin: 22px 10px calc(10px + env(safe-area-inset-bottom));
   border: 1px solid rgba(255,255,255,.16); border-radius: 26px; background: linear-gradient(180deg, rgba(40,38,52,.85), rgba(20,19,28,.9)); }
+.controls::after { content: ""; position: absolute; left: 244px; top: 22px; bottom: 22px; width: 1px; background: rgba(255,255,255,.18); pointer-events: none; }
 .controls .ctl { position: absolute; margin: 0; }
-#btnLeft, #btnRight { top: 38px; width: 56px; height: 56px; font-size: 22px; }
+#btnLeft, #btnRight, #btnCycle { top: 34px; width: 64px; height: 64px; font-size: 24px; }
 #btnLeft { left: 14px; }
-#btnRight { left: 78px; }
-/* 落とすは ◀▶ の右端（134px）と入れ替えの左端（右から98px）のちょうど真ん中に置き、両隣と約22px あける（指は狙いより少しずれるため）。狭い画面では少し小さく */
-#btnDrop { --d: clamp(64px, calc(100% - 276px), 100px); left: calc(50% + 18px - var(--d) / 2); top: -10px; width: var(--d); height: auto; aspect-ratio: 1; }
-#btnDrop { font-size: 32px; }
+#btnRight { left: 88px; }
+#btnCycle { left: 162px; }
+#btnCycle small { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+/* 落とす：右端。幅に合わせて直径 72〜104px */
+#btnDrop { --d: clamp(72px, calc(100% - 262px), 104px); right: 10px; top: -12px; width: var(--d); height: auto; aspect-ratio: 1; font-size: 32px; }
 #btnDrop small { font-size: 15px; }
-@media (max-width: 365px) { #btnDrop { font-size: 22px; } #btnDrop small { font-size: 11px; letter-spacing: .04em; } }
-#btnCycle { right: 14px; top: 30px; width: 84px; height: 70px; font-size: 24px; }
-#btnCycle small { font-size: 12px; }
+@media (max-width: 365px) {
+  #btnLeft, #btnRight, #btnCycle { top: 36px; width: 56px; height: 56px; font-size: 22px; }
+  #btnRight { left: 78px; }
+  #btnCycle { left: 142px; }
+  .controls::after { left: 212px; }
+  #btnDrop { --d: 84px; top: 0; font-size: 24px; }
+  #btnDrop small { font-size: 12px; letter-spacing: .04em; }
+}
+@media (max-width: 330px) { #btnDrop { --d: 72px; top: 6px; right: 12px; font-size: 22px; } #btnDrop small { font-size: 11px; } }
 .ctl { position: relative; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.2); background: linear-gradient(180deg, #2c2a37, #1d1b26);
   box-shadow: 0 4px 0 #0b0a10; font-size: 26px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ctl small { font-size: 11px; letter-spacing: .1em; color: var(--mute); margin-top: -2px; }
 .ctl:active, .ctl.held { transform: translateY(3px); box-shadow: 0 1px 0 #0b0a10; }
 .ico { width: 1em; height: 1em; display: inline-block; vertical-align: -0.15em; fill: currentColor; }
 .ico .ln { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-/* 入れ替え：いちばんよく押すので、明るい水色で塗った丸い大きなボタン */
-.ctl-cycle { background: linear-gradient(180deg, #5ff5f2, #16b3b1); color: #0b2328; border: 0; border-radius: 999px; box-shadow: 0 4px 0 #0a5452; font-size: 30px; }
-.ctl-cycle small { color: #0b2328; font-weight: 800; }
-.ctl-cycle:active, .ctl-cycle.held { box-shadow: 0 1px 0 #0a5452; }
+/* 入れ替え：◀ ▶ と同じ形で、水色の縁取り（移動ボタンと見分けられるように） */
+.ctl-cycle { background: linear-gradient(180deg, #1f3a40, #15262b); color: #5ff5f2; border: 2px solid #27e3e0; box-shadow: 0 4px 0 #0a3a3a, 0 0 12px rgba(39,227,224,.35); }
+.ctl-cycle small { color: #bff; font-weight: 800; }
+.ctl-cycle:active, .ctl-cycle.held { box-shadow: 0 1px 0 #0a3a3a, 0 0 8px rgba(39,227,224,.3); }
 /* 落とす：いちばん大事な決めの一手なので、赤く光る大きな丸（入れ替えと形も色も違う） */
 .ctl-drop { background: radial-gradient(circle at 50% 32%, #ff7d89, #e2304a 62%, #b51a30); color: #fff; border: 3px solid rgba(255,190,198,.55); border-radius: 50%;
   box-shadow: 0 6px 0 #7a0f1c, 0 0 26px rgba(255,59,78,.6); font-size: 36px; gap: 2px; }
