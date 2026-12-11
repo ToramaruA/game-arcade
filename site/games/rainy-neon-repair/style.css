@@ -99,24 +99,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mid { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .icon-btn { margin-top: auto; height: 44px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(28,26,36,.85); font-weight: 900; }
 
-.hint { order: 3; margin: 0; min-height: 34px; padding: 6px 14px; text-align: center; font-size: 14.5px; line-height: 1.35; font-weight: 700; color: #fff; }
+.hint { order: 3; margin: 6px 10px 0; min-height: 34px; padding: 6px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; background: rgba(14,13,22,.72); text-align: center; font-size: 14.5px; line-height: 1.35; font-weight: 700; color: #fff; }
 .hint b { color: var(--teal); }
 .hint .r { color: var(--red); }
 .hint.pulse { animation: hintPulse 1.6s infinite; }
 @keyframes hintPulse { 50% { text-shadow: 0 0 12px rgba(39,227,224,.8); } }
 
-/* テトリスと同じ分け方：左手は十字キー（上＝落とす、左右＝移動、下＝速く）、右手は入れ替えだけ。
-   入れ替えと落とすを別の手にして、押し間違えないようにする。速く（押している間だけ）と落とす（一気に）も別のボタン */
-.controls { order: 4; display: grid; grid-template-columns: 1fr .9fr 1fr 16px 1.3fr; grid-template-rows: 40px 58px;
-  grid-template-areas: ". D . . C" "L S R . C"; gap: 8px; padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
-#btnLeft { grid-area: L; height: auto; }
-#btnRight { grid-area: R; height: auto; }
-#btnSoft { grid-area: S; height: auto; font-size: 18px; }
-#btnSoft small { margin-top: 0; }
-#btnDrop { grid-area: D; height: auto; font-size: 17px; }
-#btnDrop small, #btnSoft small { white-space: nowrap; line-height: 1.1; }
-#btnDrop small { margin-top: 0; }
-#btnCycle { grid-area: C; height: auto; }
+/* 操作盤：左に ◀ ▶（小さめ）、真ん中にいちばん大きい赤い丸の「落とす」（枠から少しはみ出して目立たせる）、右に横長の「入れ替え」。
+   4つのあいだは約12px あけ、隣を押し間違えないようにする */
+.controls { order: 4; position: relative; height: 128px; flex: 0 0 128px; margin: 22px 10px calc(10px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255,255,255,.16); border-radius: 26px; background: linear-gradient(180deg, rgba(40,38,52,.85), rgba(20,19,28,.9)); }
+.controls .ctl { position: absolute; margin: 0; }
+#btnLeft, #btnRight { top: 38px; width: 56px; height: 56px; font-size: 22px; }
+#btnLeft { left: 14px; }
+#btnRight { left: 78px; }
+/* 落とすは ◀▶ の右端（134px）と入れ替えの左端（右から98px）のちょうど真ん中に置く。狭い画面では少し小さく */
+#btnDrop { --d: min(112px, calc(100% - 252px)); left: calc(50% + 18px - var(--d) / 2); top: -6px; width: var(--d); height: auto; aspect-ratio: 1; }
+#btnCycle { right: 14px; top: 30px; width: 84px; height: 70px; font-size: 24px; }
+#btnCycle small { font-size: 12px; }
 .ctl { position: relative; height: 66px; border-radius: 16px; border: 1px solid rgba(255,255,255,.2); background: linear-gradient(180deg, #2c2a37, #1d1b26);
   box-shadow: 0 4px 0 #0b0a10; font-size: 26px; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ctl small { font-size: 11px; letter-spacing: .1em; color: var(--mute); margin-top: -2px; }
@@ -127,10 +127,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ctl-cycle { background: linear-gradient(180deg, #5ff5f2, #16b3b1); color: #0b2328; border: 0; border-radius: 999px; box-shadow: 0 4px 0 #0a5452; font-size: 30px; }
 .ctl-cycle small { color: #0b2328; font-weight: 800; }
 .ctl-cycle:active, .ctl-cycle.held { box-shadow: 0 1px 0 #0a5452; }
-/* 落とす：取り返しがつかないので、赤い枠だけの平たい四角（入れ替えと形も色も違う） */
-.ctl-drop { background: #1a1219; color: var(--red); border: 2px solid var(--red); border-radius: 6px; box-shadow: 0 3px 0 #3a0a12; }
-.ctl-drop small { color: #ff8a96; font-weight: 800; }
-.ctl-drop:active, .ctl-drop.held { box-shadow: 0 1px 0 #3a0a12; }
+/* 落とす：いちばん大事な決めの一手なので、赤く光る大きな丸（入れ替えと形も色も違う） */
+.ctl-drop { background: radial-gradient(circle at 50% 32%, #ff7d89, #e2304a 62%, #b51a30); color: #fff; border: 3px solid rgba(255,190,198,.55); border-radius: 50%;
+  box-shadow: 0 6px 0 #7a0f1c, 0 0 26px rgba(255,59,78,.6); font-size: 36px; gap: 2px; }
+.ctl-drop small { color: #fff; font-size: 16px; font-weight: 900; letter-spacing: .1em; margin-top: 0; white-space: nowrap; }
+.ctl-drop:active, .ctl-drop.held { box-shadow: 0 2px 0 #7a0f1c, 0 0 18px rgba(255,59,78,.5); }
 .hint .k-swap { color: var(--teal); white-space: nowrap; }
 .hint .k-drop { color: var(--red); white-space: nowrap; }
 .hint .ico { margin-right: 2px; }
@@ -223,7 +224,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .chip canvas { width: 26px; height: 26px; }
   .field { grid-column: 2; grid-row: 1; padding: 18px 22px 6px; }
   .hint { grid-column: 2; grid-row: 2; max-width: 520px; }
-  .controls { grid-column: 2; grid-row: 3; padding: 4px 22px 4px; }
+  .controls { grid-column: 2; grid-row: 3; margin: 26px 22px 6px; }
   .keys { display: block; grid-column: 2; grid-row: 4; }
   .title-inner { margin-left: auto; margin-right: 6%; width: 470px; padding-bottom: 48px; }
   .title { justify-content: flex-end; }

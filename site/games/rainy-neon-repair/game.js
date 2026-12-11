@@ -344,7 +344,7 @@ function updateHud() {
 
 function setHint(html, focus = [], pulse = false) {
   const h = $('hint'); h.innerHTML = html; h.classList.toggle('pulse', pulse);
-  for (const id of ['btnLeft', 'btnRight', 'btnSoft', 'btnCycle', 'btnDrop']) $(id).classList.toggle('focus', focus.includes(id));
+  for (const id of ['btnLeft', 'btnRight', 'btnCycle', 'btnDrop']) $(id).classList.toggle('focus', focus.includes(id));
 }
 function updateHint() {
   if (!G || phase === 'over') return;
@@ -707,8 +707,6 @@ function bindHold(el, onPress, { repeat = false, onHoldStart, onHoldEnd, onTap, 
 bindHold($('btnLeft'), () => move(-1), { repeat: true });
 bindHold($('btnRight'), () => move(1), { repeat: true });
 bindHold($('btnCycle'), () => rotate());
-// ▼速く：押している間だけ速く落ちる（離せば元の速さ）
-bindHold($('btnSoft'), () => { softLatch = false; setSoft(true); }, { onRelease: () => setSoft(false) });
 // 落とす：指を離したときに一気に落とす。押したまま指をずらして外せば取り消せる
 (() => {
   const el = $('btnDrop'); let down = false;
