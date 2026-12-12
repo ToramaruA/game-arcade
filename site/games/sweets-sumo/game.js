@@ -11,7 +11,7 @@ const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, re
 
 // ---- 保存 ----
 const SAVE_KEY = 'sweets-sumo.v1';
-let save = { played: false, mealSeen: false, cleared: {}, motion: true };
+let save = { played: false, mealSeen: false, guided: {}, cleared: {}, motion: true };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* 保存できない環境でも遊べる */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* */ } };
 const reduceMotion = () => !save.motion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -150,8 +150,9 @@ function renderRound() {
     box.appendChild(b);
   });
   const first = !save.mealSeen && set.matchNo === 0 && match.round === 0;
-  meal = { myPick: null, t0: first ? null : performance.now(), waiting: first, revealing: false, lastSec: null };
-  $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す' : '皿をタップ（時間まで選び直せる）';
+  const grace = match.round > 0 || set.matchNo > 0 ? 700 : 0; // 新しい並びを見る間（この間は時計が止まっている）
+  meal = { myPick: null, t0: first ? null : performance.now() + grace, waiting: first, revealing: false, lastSec: null };
+  $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す' : `${match.round + 1}皿目：皿の並びが変わった！ 5秒で選ぶ`;
   cancelAnimationFrame(mealRaf); mealRaf = requestAnimationFrame(mealTick);
 }
 let mealRaf = 0;
@@ -162,7 +163,7 @@ function mealTick(now) {
   if (meal.waiting) { $('timer').textContent = '選ぶと開始'; tw.classList.add('wait'); tw.classList.remove('urgent'); mealRaf = requestAnimationFrame(mealTick); return; }
   tw.classList.remove('wait');
   if (paused) { mealRaf = requestAnimationFrame(mealTick); return; }
-  const left = L.TUNE.mealTime - (now - meal.t0) / 1000;
+  const left = Math.min(L.TUNE.mealTime, L.TUNE.mealTime - (now - meal.t0) / 1000);
   const sec = Math.max(0, Math.ceil(left));
   $('timer').textContent = String(sec);
   tw.classList.toggle('urgent', left <= 2);
@@ -261,12 +262,16 @@ function enterSumo() {
   show('sumo');
   sumo = match.sumo;
   $('sumoWins').innerHTML = winsHtml();
+  $('sumoClock').textContent = `縮むまで ${L.TUNE.shrinkStart}秒`; $('sumoClock').classList.remove('warn');
   $('spectate').hidden = true; $('outLog').innerHTML = ''; speed = 1; $('controls').classList.remove('off'); $('fastBtn').textContent = '早送り';
   fx.sparks = []; fx.ghosts = []; fx.flash = [0, 0, 0, 0]; fx.shake = 0;
   releaseInputs();
   sizeRing();
-  callout('はっけよい！'); sfx.hakkeyoi();
-  introUntil = performance.now() + 1000; endAt = 0;
+  endAt = 0;
+  if (!save.guided[set.card]) {
+    $('guideLesson').textContent = `このカードのねらい：${card.lesson}`;
+    $('guide').hidden = false; introUntil = Infinity;
+  } else { callout('はっけよい！'); sfx.hakkeyoi(); introUntil = performance.now() + 1000; }
   lastT = performance.now(); acc = 0;
   cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
 }
@@ -359,6 +364,16 @@ function draw() {
   for (const b of order) {
     drawBody(rg, v, b, { charge: b.charging ? Math.min(1, b.chargeT / L.TUNE.chargeMax) : 0, squash: b.squash, flash: fx.flash[b.id], me: true, shiver: b.charging && b.chargeT >= L.TUNE.chargeMax && !reduceMotion() });
   }
+  // 最初の数秒は体格の数字を出す（重さの差が分かるように）
+  if (sumo.t < 2.5) {
+    rg.font = `900 ${Math.round(15 * v.s * 1.4)}px sans-serif`; rg.textAlign = 'center';
+    for (const b of order) {
+      const x = v.cx + b.x * v.s; const y = v.cy + (b.y + b.r) * v.s + 18 * v.s;
+      rg.lineWidth = 4; rg.strokeStyle = '#fff'; rg.fillStyle = COLORS[b.id].hex;
+      rg.strokeText(`+${b.S}`, x, y); rg.fillText(`+${b.S}`, x, y);
+    }
+    rg.textAlign = 'start';
+  }
   for (const p of fx.sparks) {
     rg.fillStyle = p.c; rg.globalAlpha = Math.min(1, p.life * 4);
     rg.fillRect(v.cx + p.x * v.s - 2.5, v.cy + p.y * v.s - 2.5, 5, 5);
@@ -366,6 +381,11 @@ function draw() {
   rg.globalAlpha = 1;
   rg.restore();
 }
+
+$('guideGo').addEventListener('click', () => {
+  $('guide').hidden = true; save.guided[set.card] = true; persist();
+  callout('はっけよい！'); sfx.unlock(); sfx.hakkeyoi(); introUntil = performance.now() + 1000;
+});
 
 // ---- 操作：キーボード ----
 const KEYMAP = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'a', d: 'd', w: 'w', s: 's', A: 'a', D: 'd', W: 'w', S: 's' };
@@ -454,6 +474,8 @@ function showResult() {
   const myOut = res.outs[0];
   const nm = (i) => (i === 0 ? 'あなた' : COLORS[i].name);
   let sub = `この試合：${L.mealMarks(res.rounds, 0)} → 体格 +${res.S[0]}`;
+  if (!iWon && !res.draw) sub = `${COLORS[res.winner].name}が最後まで土俵に残った。` + sub;
+  if (res.draw) sub = '同時に落ちた／時間切れで引き分け（勝ち数は変わらない）。' + sub;
   if (!iWon && myOut.cause) sub += `／${myOut.cause === 'pushed' ? `${nm(myOut.by)}に押されて場外` : myOut.cause === 'dash' ? '突進の勢いで場外' : myOut.cause === 'shrink' ? '土俵が縮んで場外' : '場外'}`;
   if (iWon) {
     const mx = Math.max(res.S[1], res.S[2], res.S[3]);

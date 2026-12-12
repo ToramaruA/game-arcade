@@ -80,6 +80,17 @@
       <div class="ring-wrap" id="ringWrap">
         <canvas id="ring" class="ring" aria-label="土俵"></canvas>
         <div class="callout" id="callout" aria-live="polite"></div>
+        <div class="guide" id="guide" hidden>
+          <p class="guide-goal">土俵の外へ押し出せ！<br>最後まで残った人の勝ち</p>
+          <ul>
+            <li><b>左のパッド</b>で動く</li>
+            <li><b>突進</b>を長押しでためて、離すと向いた方へ突進</li>
+            <li>相手の<b>色の輪</b>は「ため中」の合図。横へよけて、空振りした相手を横から押そう</li>
+            <li>たくさん食べた人ほど重くて押し負けにくい（数字が体格）</li>
+          </ul>
+          <p class="guide-lesson" id="guideLesson"></p>
+          <button id="guideGo" class="btn primary" type="button">はっけよい！</button>
+        </div>
         <div class="out-log" id="outLog" aria-live="polite"></div>
         <div class="spectate" id="spectate" hidden>
           <span>場外！ CPU の決着を待つ</span>
