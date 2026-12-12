@@ -269,7 +269,7 @@ function enterSumo() {
   sizeRing();
   endAt = 0;
   if (!save.guided[set.card]) {
-    $('guideLesson').textContent = `このカードのねらい：${card.lesson}`;
+    $('guideLesson').textContent = `この対戦のねらい：${card.lesson}`;
     $('guide').hidden = false; introUntil = Infinity;
   } else { callout('はっけよい！'); sfx.hakkeyoi(); introUntil = performance.now() + 1000; }
   lastT = performance.now(); acc = 0;
@@ -363,6 +363,20 @@ function draw() {
   const order = sumo.bodies.filter((b) => b.alive).sort((a, b) => a.m - b.m);
   for (const b of order) {
     drawBody(rg, v, b, { charge: b.charging ? Math.min(1, b.chargeT / L.TUNE.chargeMax) : 0, squash: b.squash, flash: fx.flash[b.id], me: true, shiver: b.charging && b.chargeT >= L.TUNE.chargeMax && !reduceMotion() });
+  }
+  // 自分の場所を光らせる（始まりの数秒）・ため中は進む先の目安を点線で
+  const me0 = sumo.bodies[0];
+  if (me0.alive && sumo.t < 1.5) {
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 110);
+    rg.strokeStyle = `rgba(47,125,225,${0.4 + 0.5 * k})`; rg.lineWidth = 4;
+    rg.beginPath(); rg.arc(v.cx + me0.x * v.s, v.cy + me0.y * v.s, (me0.r + 10 + 6 * k) * v.s, 0, Math.PI * 2); rg.stroke();
+  }
+  if (me0.alive && me0.charging) {
+    const q = Math.min(1, me0.chargeT / L.TUNE.chargeMax);
+    const run = ((L.TUNE.dashBase + L.TUNE.dashQ * q) / Math.sqrt(me0.m)) * (L.TUNE.dashTime + L.TUNE.stunDecay * (1 - Math.exp(-L.TUNE.stunTime / L.TUNE.stunDecay)));
+    rg.setLineDash([6, 7]); rg.strokeStyle = 'rgba(47,125,225,.75)'; rg.lineWidth = 3;
+    rg.beginPath(); rg.moveTo(v.cx + me0.x * v.s, v.cy + me0.y * v.s);
+    rg.lineTo(v.cx + (me0.x + Math.cos(me0.ang) * run) * v.s, v.cy + (me0.y + Math.sin(me0.ang) * run) * v.s); rg.stroke(); rg.setLineDash([]);
   }
   // 最初の数秒は体格の数字を出す（重さの差が分かるように）
   if (sumo.t < 2.5) {
