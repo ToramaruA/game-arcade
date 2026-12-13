@@ -132,19 +132,34 @@ test('同時に全員が落ちたら引き分けで、勝ち数は変わらな�
   assert.equal(s.over, true); assert.equal(s.draw, true); assert.equal(s.winner, null);
 });
 
-test('ためは 0.7 秒で最大、押し続けると自動で出る。突進後は硬直と再使用待ち', () => {
+test('ため：ため切っても離すまで出ない（ため中は動けず、向きだけ変わる）。離すと最大で出る。長く押しすぎると安全弁で出る。突進後は硬直と再使用待ち', () => {
   const s = twoBodies(0, 0);
   s.bodies[1].x = 150; s.bodies[1].y = 150;
   const a = s.bodies[0];
-  let fired = null; let n = 0;
-  while (!fired && n < 200) { L.stepSumo(s, [{ mx: 1, my: 0, hold: true }, idle()]); fired = s.events.find((e) => e.type === 'dash' && e.id === 0); s.events.length = 0; n++; }
-  assert.ok(fired, '自動で出た');
-  assert.equal(fired.q, 1);
-  assert.ok(Math.abs(n * L.TUNE.dt - (L.TUNE.chargeMax + L.TUNE.chargeAuto)) < 0.03);
+  const x0 = a.x; const y0 = a.y;
+  const holdSteps = Math.round((L.TUNE.chargeMax + 1.0) / L.TUNE.dt);
+  let fired = null;
+  for (let n = 0; n < holdSteps; n++) {
+    L.stepSumo(s, [{ mx: n < holdSteps / 2 ? 1 : 0, my: n < holdSteps / 2 ? 0 : 1, hold: true }, idle()]);
+    fired = fired || s.events.find((e) => e.type === 'dash' && e.id === 0); s.events.length = 0;
+  }
+  assert.equal(fired, undefined, 'ため切っても、押している間は出ない');
+  assert.ok(a.charging && a.chargeT >= L.TUNE.chargeMax);
+  assert.ok(Math.hypot(a.x - x0, a.y - y0) < 3, 'ため中はその場から動かない');
+  assert.ok(Math.abs(L.angDiff(a.ang, Math.PI / 2)) < 0.1, 'ため中も向きは変えられる');
+  L.stepSumo(s, [{ mx: 0, my: 1, hold: false }, idle()]);
+  fired = s.events.find((e) => e.type === 'dash' && e.id === 0); s.events.length = 0;
+  assert.ok(fired, '離すと出る'); assert.equal(fired.q, 1);
   // 突進中・硬直中は、ボタンを押してもためが始まらない
   for (let i = 0; i < 40; i++) { L.stepSumo(s, [{ mx: 0, my: 1, hold: true }, idle()]); s.events.length = 0; }
   assert.equal(a.charging, false);
   assert.ok(a.cdT > 0);
+  // 安全弁：押しっぱなしでも chargeMax + chargeAuto 秒で出る
+  const t = twoBodies(0, 0); t.bodies[1].x = 150; t.bodies[1].y = 150;
+  let n = 0; let f2 = null;
+  while (!f2 && n < 1000) { L.stepSumo(t, [{ mx: 1, my: 0, hold: true }, idle()]); f2 = t.events.find((e) => e.type === 'dash' && e.id === 0); t.events.length = 0; n++; }
+  assert.ok(f2);
+  assert.ok(Math.abs(n * L.TUNE.dt - (L.TUNE.chargeMax + L.TUNE.chargeAuto)) < 0.03);
 });
 
 test('同じ seed・同じ操作なら同じ結果', () => {

@@ -12,7 +12,7 @@ export const TUNE = {
   // #132：最高速度を上げた。動き出しの加速（vmax ÷ tau）は #131 と同じになるように tau も合わせた
   massPerS: 0.12, rExp: 0.6, vmax: 280, vmaxS: 0.03, tau0: 0.089, tauS: 0.0076,
   restitution: 0.45, extDecay: 0.35,
-  chargeMax: 0.5, chargeAuto: 0.25, chargeMove: 0, /* #132：ため中はその場から動けない（向きだけ変えられる） */ turnBase: 240, turnS: 0.04,
+  chargeMax: 0.5, chargeAuto: 2.5, /* #132：ため切っても勝手に出ない（離すまで待つ。2.5秒で自動で出る安全弁だけ残す） */ chargeMove: 0, /* #132：ため中はその場から動けない（向きだけ変えられる） */ turnBase: 240, turnS: 0.04,
   dashBase: 540, dashQ: 380, dashTime: 0.18, stunTime: 0.22, stunDecay: 0.45, cooldown: 0.6,
   reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
@@ -67,7 +67,7 @@ export const TIERS = {
 };
 
 export const CARDS = [
-  { no: 1, name: 'プリンの初土俵', cpus: ['G', 'P', 'D'], tier: 'gentle', lesson: '溜めを見て横へ逃げる' },
+  { no: 1, name: 'プリンの初土俵', cpus: ['G', 'P', 'D'], tier: 'gentle', lesson: 'ためを見て、かわす' },
   { no: 2, name: 'ケーキ争奪戦', cpus: ['G', 'G', 'P'], tier: 'intro', lesson: '大皿の取り合いを読む' },
 ];
 export const cardByNo = (no) => CARDS.find((c) => c.no === Number(no)) || null;

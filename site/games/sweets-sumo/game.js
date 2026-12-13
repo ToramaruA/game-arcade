@@ -328,7 +328,7 @@ function frame(now) {
   for (const p of fx.pops) p.life -= dt;
   fx.pops = fx.pops.filter((p) => p.life > 0);
   fx.ghosts = fx.ghosts.filter((gh) => gh.life > 0);
-  for (const b of sumo.bodies) if (b.alive && (b.dashT > 0 || b.dodgeT > 0) && Math.random() < 0.6) fx.ghosts.push({ id: b.id, x: b.x, y: b.y, r: b.r, ang: b.ang, life: 0.14 });
+  for (const b of sumo.bodies) if (b.alive && (b.dodgeT > 0 || (b.dashT > 0 && Math.random() < 0.6))) fx.ghosts.push({ id: b.id, x: b.x, y: b.y, r: b.r, ang: b.ang, life: 0.14 });
   draw();
   // ボタンの見た目
   const me = sumo.bodies[0];
@@ -349,7 +349,7 @@ function handleEvents() {
   for (const e of sumo.events) {
     if (e.type === 'dash') { sfx.dash(e.q); if (navigator.vibrate && e.id === 0) try { navigator.vibrate(10); } catch { /* */ } }
     else if (e.type === 'charge' && e.id === 0) sfx.charge();
-    else if (e.type === 'dodge') { if (e.id === 0) sfx.dodge(); }
+    else if (e.type === 'dodge') { if (e.id === 0) { sfx.dodge(); const b = sumo.bodies[0]; fx.pops.push({ x: b.x, y: b.y + b.r * 0.4, text: 'スッ', life: 0.45, c: '#2aa6d6' }); } }
     else if (e.type === 'evade') {
       // かわした！：すり抜けた瞬間だけ一言と光
       sfx.evade(); fx.flash[e.id] = JUICE.flash;
@@ -416,7 +416,10 @@ function draw() {
   if (me0.alive && me0.charging) {
     const q = Math.min(1, me0.chargeT / L.TUNE.chargeMax);
     const run = ((L.TUNE.dashBase + L.TUNE.dashQ * q) / Math.sqrt(me0.m)) * (L.TUNE.dashTime + L.TUNE.stunDecay * (1 - Math.exp(-L.TUNE.stunTime / L.TUNE.stunDecay)));
-    rg.setLineDash([6, 7]); rg.strokeStyle = 'rgba(47,125,225,.75)'; rg.lineWidth = 3;
+    // 突進の先が土俵の外へ出るなら、点線を赤くして知らせる（自分から場外を防ぐ）
+    const ex = me0.x + Math.cos(me0.ang) * run; const ey = me0.y + Math.sin(me0.ang) * run;
+    const outside = Math.hypot(ex, ey) > sumo.R - me0.r * 0.3;
+    rg.setLineDash([6, 7]); rg.strokeStyle = outside ? 'rgba(226,69,60,.95)' : 'rgba(47,125,225,.75)'; rg.lineWidth = outside ? 4 : 3;
     rg.beginPath(); rg.moveTo(v.cx + me0.x * v.s, v.cy + me0.y * v.s);
     rg.lineTo(v.cx + (me0.x + Math.cos(me0.ang) * run) * v.s, v.cy + (me0.y + Math.sin(me0.ang) * run) * v.s); rg.stroke(); rg.setLineDash([]);
   }
