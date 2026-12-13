@@ -8,13 +8,14 @@ export const TUNE = {
   ringR: 210, ringMin: 0, shrinkStart: 30, shrinkEnd: 60, startDist: 120,
   baseR: 24, // 体の半径 r = baseR × m^rExp（企画の 18 から、スマホで見える大きさに上げた）
   // 体格の差（#130 で広げた）：食べた量 S=18 で重さ約3.2倍・半径約2倍。大きいほど遅く、小さいほど速い
-  massPerS: 0.12, rExp: 0.6, vmax: 165, vmaxS: 0.03, tau0: 0.10, tauS: 0.008,
+  // 速さ（#131 で全体に約3割速くした：移動・ため・突進・かわす）
+  massPerS: 0.12, rExp: 0.6, vmax: 220, vmaxS: 0.03, tau0: 0.07, tauS: 0.006,
   restitution: 0.45, extDecay: 0.35,
-  chargeMax: 0.7, chargeAuto: 0.3, chargeMove: 0.45, turnBase: 180, turnS: 0.04,
-  dashBase: 420, dashQ: 300, dashTime: 0.18, stunTime: 0.25, stunDecay: 0.45, cooldown: 0.8,
+  chargeMax: 0.5, chargeAuto: 0.25, chargeMove: 0.55, turnBase: 240, turnS: 0.04,
+  dashBase: 540, dashQ: 380, dashTime: 0.18, stunTime: 0.22, stunDecay: 0.45, cooldown: 0.6,
   reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
-  dodgeSpeed: 340, dodgeTime: 0.2, dodgeCd: 1.2, dodgeEnd: 0.3,
+  dodgeSpeed: 430, dodgeTime: 0.18, dodgeCd: 1.0, dodgeEnd: 0.3,
   dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 2.5,
 };
 
@@ -59,9 +60,9 @@ export const TIERS = {
   // dodgeP：自分へ来る突進を「かわす」で避ける確率（入門は控えめ）
   // open：始まってから突進しない秒数（はっけよいの直後に押し出されて終わらないように。#130 の初見テスト）
   gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
-  intro: { name: '入門', think: 0.30, delay: 0.30, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
-  standard: { name: '標準', think: 0.18, delay: 0.18, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
-  hard: { name: '上級', think: 0.12, delay: 0.12, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
+  intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
+  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
+  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
 };
 
 export const CARDS = [
@@ -364,7 +365,7 @@ function cpuSumo(s, b) {
   if (s.t >= br.next) {
     br.next = s.t + tier.think;
     br.cmd = cpuThink(s, b, br, tier);
-    if (br.cmd.hold && tier.minHold && br.holdFor > 0) br.holdFor = Math.max(br.holdFor, tier.minHold);
+    if (br.cmd.hold && tier.minHold && br.holdFor > 0) br.holdFor = Math.max(br.holdFor, tier.minHold * HK());
   }
   // ためている間：決めた長さまで押し続ける
   const cmd = { ...br.cmd };
@@ -375,6 +376,9 @@ function cpuSumo(s, b) {
   }
   return cmd;
 }
+
+// CPU のためる長さは、ための時間（chargeMax）に合わせて伸び縮みさせる（元は 0.7 秒で調整した値）
+const HK = () => TUNE.chargeMax / 0.7;
 
 export function cpuThink(s, b, br, tier) {
   const view = lookBack(s, tier.delay);
@@ -434,11 +438,11 @@ export function cpuThink(s, b, br, tier) {
   const rr = rngNext(s.rng);
   if (p.sumo === 'charge') {
     // 正面へ大きくためる
-    if (d < 230 && facing) { br.holdFor = tier.longCharge ? 0.6 + rr * 0.35 : 0.35 + rr * 0.3; return { mx: ux, my: uy, hold: true }; }
+    if (d < 230 && facing) { br.holdFor = HK() * (tier.longCharge ? 0.6 + rr * 0.35 : 0.35 + rr * 0.3); return { mx: ux, my: uy, hold: true }; }
     return { mx: ux, my: uy, hold: false };
   }
   if (p.sumo === 'jab') {
-    if (d < b.r + 26 + 70 && facing) { br.holdFor = tier.longCharge ? 0.25 + rr * 0.15 : 0.08 + rr * 0.12; return { mx: ux, my: uy, hold: true }; }
+    if (d < b.r + 26 + 70 && facing) { br.holdFor = HK() * (tier.longCharge ? 0.25 + rr * 0.15 : 0.08 + rr * 0.12); return { mx: ux, my: uy, hold: true }; }
     return { mx: ux, my: uy, hold: false };
   }
   // flank：相手の横へ回ってから中くらいにためる
@@ -446,7 +450,7 @@ export function cpuThink(s, b, br, tier) {
   const fx = tgt.px - uy * 70 * side; const fy = tgt.py + ux * 70 * side;
   const gx = fx - me.x; const gy = fy - me.y; const gd = Math.hypot(gx, gy) || 1;
   if (rr < 0.05) br.side = -side;
-  if (gd < 40 && d < 160) { br.holdFor = tier.longCharge ? 0.45 + rr * 0.3 : 0.25 + rr * 0.2; return { mx: ux, my: uy, hold: true }; }
+  if (gd < 40 && d < 160) { br.holdFor = HK() * (tier.longCharge ? 0.45 + rr * 0.3 : 0.25 + rr * 0.2); return { mx: ux, my: uy, hold: true }; }
   return { mx: gx / gd, my: gy / gd, hold: false };
 }
 

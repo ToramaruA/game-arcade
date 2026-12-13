@@ -212,7 +212,8 @@ test('かわす：突進をすり抜けて（ぶつからず）、「かわし�
   s.t = 1; // 縮む前
   // 1番（大きい）が自分へ最大までためて突進
   const hold = { mx: 0, my: 1, hold: true };
-  for (let k = 0; k < 90; k++) L.stepSumo(s, [idle(), hold]);
+  // ため切るまで押し続ける（離すのは次のループ。ための時間を変えても同じ流れになるように）
+  for (let k = 0; k < 600 && !(s.bodies[1].charging && s.bodies[1].chargeT >= L.TUNE.chargeMax); k++) L.stepSumo(s, [idle(), hold]);
   let evaded = false; let dodged = false; let hit = false;
   for (let k = 0; k < 120 && s.bodies[0].alive; k++) {
     const d = Math.hypot(s.bodies[0].x - s.bodies[1].x, s.bodies[0].y - s.bodies[1].y);
@@ -235,7 +236,8 @@ test('かわす：突進をすり抜けて（ぶつからず）、「かわし�
 test('かわさないと、同じ突進で押し飛ばされる（かわすに意味がある）', () => {
   const s = lone([3, 12]); s.t = 1;
   const hold = { mx: 0, my: 1, hold: true };
-  for (let k = 0; k < 90; k++) L.stepSumo(s, [idle(), hold]);
+  // ため切るまで押し続ける（離すのは次のループ。ための時間を変えても同じ流れになるように）
+  for (let k = 0; k < 600 && !(s.bodies[1].charging && s.bodies[1].chargeT >= L.TUNE.chargeMax); k++) L.stepSumo(s, [idle(), hold]);
   let hit = false;
   for (let k = 0; k < 120; k++) { L.stepSumo(s, [idle(), { mx: 0, my: 1, hold: false }]); for (const e of s.events) if (e.type === 'hit') hit = true; s.events.length = 0; }
   assert.ok(hit);
