@@ -15,7 +15,7 @@ export const TUNE = {
   reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
   dodgeSpeed: 340, dodgeTime: 0.2, dodgeCd: 1.2, dodgeEnd: 0.3,
-  dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 1,
+  dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 2.5,
 };
 
 // ---- 乱数（mulberry32。状態は数1つ） ----

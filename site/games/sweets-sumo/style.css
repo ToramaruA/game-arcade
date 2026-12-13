@@ -218,3 +218,5 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; color: inhe
 /* 食事：だれが決めたか（何を選んだかは公開まで見せない） */
 .seat-ready { display: inline-block; min-height: 18px; font-size: .72rem; font-weight: 800; color: rgba(58,36,24,.55); }
 .seat-ready.done { color: #fff; background: #3aa35a; padding: 1px 8px; border-radius: 999px; }
+.seat-persona { overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
+.seat-persona { font-size: .72rem; }

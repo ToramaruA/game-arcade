@@ -397,6 +397,17 @@ function draw() {
   }
   // 自分の場所を光らせる（始まりの数秒）・ため中は進む先の目安を点線で
   const me0 = sumo.bodies[0];
+  // 自分を狙ってためている相手がいたら、自分の頭の上に「！」（乱戦でもだれが狙っているか分かるように）
+  if (me0.alive) {
+    const aimed = sumo.bodies.find((o) => o.id !== 0 && o.alive && o.charging && Math.hypot(o.x - me0.x, o.y - me0.y) < 320
+      && Math.abs(L.angDiff(Math.atan2(me0.y - o.y, me0.x - o.x), o.ang)) < 0.45);
+    if (aimed) {
+      const x = v.cx + me0.x * v.s; const y = v.cy + (me0.y - me0.r) * v.s - 14 * v.s;
+      rg.font = `900 ${Math.round(22 * v.s * 1.3)}px sans-serif`; rg.textAlign = 'center';
+      rg.lineWidth = 5; rg.strokeStyle = '#fff'; rg.fillStyle = COLORS[aimed.id].hex;
+      rg.strokeText('！', x, y); rg.fillText('！', x, y); rg.textAlign = 'start';
+    }
+  }
   if (me0.alive && sumo.t < 1.5) {
     const k = 0.5 + 0.5 * Math.sin(performance.now() / 110);
     rg.strokeStyle = `rgba(47,125,225,${0.4 + 0.5 * k})`; rg.lineWidth = 4;

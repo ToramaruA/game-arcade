@@ -166,7 +166,7 @@ export function drawBody(g, v, b, fx = {}) {
   if (fx.charge > 0) {
     g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = Math.max(3, r * 0.2);
     g.beginPath(); g.arc(x, y, r * 1.42, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = fx.charge >= 1 ? '#fff3a0' : col.hex; g.lineWidth = Math.max(3, r * 0.2);
+    g.strokeStyle = fx.charge >= 1 ? '#ffffff' : col.hex; g.lineWidth = Math.max(3, r * 0.2);
     g.beginPath(); g.arc(x, y, r * 1.42, b.ang - Math.PI * fx.charge, b.ang + Math.PI * fx.charge); g.stroke();
     // 向きの矢じり
     const ax = x + Math.cos(b.ang) * r * 1.75; const ay = y + Math.sin(b.ang) * r * 1.75;
