@@ -57,8 +57,9 @@ export const PERSONAS = {
 
 export const TIERS = {
   // dodgeP：自分へ来る突進を「かわす」で避ける確率（入門は控えめ）
-  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.55 },
-  intro: { name: '入門', think: 0.30, delay: 0.30, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3 },
+  // open：始まってから突進しない秒数（はっけよいの直後に押し出されて終わらないように。#130 の初見テスト）
+  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
+  intro: { name: '入門', think: 0.30, delay: 0.30, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
   standard: { name: '標準', think: 0.18, delay: 0.18, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
   hard: { name: '上級', think: 0.12, delay: 0.12, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
 };
@@ -425,6 +426,8 @@ export function cpuThink(s, b, br, tier) {
   const ux = vx / d; const uy = vy / d;
   const facing = Math.abs(angDiff(Math.atan2(vy, vx), b.ang)) < 0.5;
   if (b.charging) return { mx: ux, my: uy, hold: true };
+  // 始まってすぐは、ゆっくり間合いを詰めるだけ
+  if (s.t < (tier.open ?? 0)) return { mx: ux * 0.4, my: uy * 0.4, hold: false };
   // 突進のあとは少し様子を見る（入門ほど長い。攻めの合間がプレイヤーの反撃の機会になる）
   if (s.t - b.lastDashEnd < (tier.rest ?? 0)) return { mx: toC.x * 0.5, my: toC.y * 0.5, hold: false };
   if (b.cdT > 0 || b.stunT > 0 || b.dashT > 0) return { mx: ux * 0.5 + toC.x * 0.5, my: uy * 0.5 + toC.y * 0.5, hold: false };
