@@ -9,9 +9,10 @@ export const TUNE = {
   baseR: 24, // 体の半径 r = baseR × m^rExp（企画の 18 から、スマホで見える大きさに上げた）
   // 体格の差（#130 で広げた）：食べた量 S=18 で重さ約3.2倍・半径約2倍。大きいほど遅く、小さいほど速い
   // 速さ（#131 で全体に約3割速くした：移動・ため・突進・かわす）
-  massPerS: 0.12, rExp: 0.6, vmax: 220, vmaxS: 0.03, tau0: 0.07, tauS: 0.006,
+  // #132：最高速度を上げた。動き出しの加速（vmax ÷ tau）は #131 と同じになるように tau も合わせた
+  massPerS: 0.12, rExp: 0.6, vmax: 280, vmaxS: 0.03, tau0: 0.089, tauS: 0.0076,
   restitution: 0.45, extDecay: 0.35,
-  chargeMax: 0.5, chargeAuto: 0.25, chargeMove: 0.55, turnBase: 240, turnS: 0.04,
+  chargeMax: 0.5, chargeAuto: 0.25, chargeMove: 0, /* #132：ため中はその場から動けない（向きだけ変えられる） */ turnBase: 240, turnS: 0.04,
   dashBase: 540, dashQ: 380, dashTime: 0.18, stunTime: 0.22, stunDecay: 0.45, cooldown: 0.6,
   reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない

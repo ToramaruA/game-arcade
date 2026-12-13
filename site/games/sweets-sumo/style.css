@@ -168,12 +168,12 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; color: inhe
 .keys-hint { margin: 0; font-size: .75rem; color: rgba(255,247,236,.6); text-align: center; }
 .acts { position: relative; flex: none; width: 208px; height: 150px; }
 .acts .dash { position: absolute; right: 0; bottom: 0; }
-/* かわす：突進（赤い丸）と押し間違えないよう、形（横長の角丸）・色（水色）・位置（左上に離す）を変える */
-.dodge { position: absolute; left: 0; top: 0; width: 84px; height: 46px; border-radius: 14px; border: 0; touch-action: none; overflow: hidden;
+/* かわす：丸いボタン（#132）。突進（赤い大きな丸）と押し間違えないよう、色（水色）・大きさ（小さめ）・位置（左上に離す）を変える */
+.dodge { position: absolute; left: 0; top: 0; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; border: 0; touch-action: none; overflow: hidden;
   background: linear-gradient(180deg, #7fe0ff, #2aa6d6); color: #06324a; font-weight: 900; font-size: 1.02rem;
   box-shadow: 0 4px 0 #156f93, 0 6px 14px rgba(0,0,0,.3); user-select: none; -webkit-user-select: none; }
 .dodge.held { transform: translateY(3px); box-shadow: 0 1px 0 #156f93; }
-.dodge-fill { position: absolute; left: 0; bottom: 0; height: 100%; width: calc(var(--cd, 0) * 100%); background: rgba(6,50,74,.45); pointer-events: none; }
+.dodge-fill { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(var(--cd, 0) * 100%); background: rgba(6,50,74,.45); pointer-events: none; }
 .dodge.cool { filter: saturate(.5) brightness(.9); }
 .dodge-txt { position: relative; pointer-events: none; }
 .dash { position: relative; width: 128px; height: 128px; border-radius: 50%; border: 0; flex: none; touch-action: none;
