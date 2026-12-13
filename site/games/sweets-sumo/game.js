@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = L.COLORS;
 
 // 演出の強さ（ここで調整）
-const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, revealTime: 1000 };
+const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, revealTime: 1000, cpuReadyMin: 0.8, cpuReadyMax: 2.6, allReadyWait: 600 };
 
 // ---- 保存 ----
 const SAVE_KEY = 'sweets-sumo.v1';
@@ -107,9 +107,9 @@ function buildSeats() {
   for (const el of document.querySelectorAll('.seat')) {
     const i = Number(el.dataset.seat); const w = who(i, card);
     el.className = `seat${i === 0 ? ' me' : ''}`;
-    el.innerHTML = `<canvas width="156" height="168" aria-hidden="true"></canvas><div class="seat-info"><span class="seat-name">${dotHtml(i)} ${w.name}</span><span class="seat-persona">${i === 0 ? '自分' : w.persona}</span><span class="seat-S">+<b>0</b><small> 食べた</small></span><span class="seat-hist"></span></div>`;
+    el.innerHTML = `<canvas width="156" height="168" aria-hidden="true"></canvas><div class="seat-info"><span class="seat-name">${dotHtml(i)} ${w.name}</span><span class="seat-persona">${i === 0 ? '自分' : w.persona}</span><span class="seat-S">+<b>0</b><small> 食べた</small></span><span class="seat-hist"></span><span class="seat-ready"></span></div>`;
     el.querySelector('.dot').style.cssText = `display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:${COLORS[i].hex};color:#fff;font-size:9px;font-style:normal;vertical-align:-2px`;
-    seatEls[i] = { el, cv: el.querySelector('canvas'), S: el.querySelector('.seat-S b'), hist: el.querySelector('.seat-hist'), mood: 'idle', bounce: 0 };
+    seatEls[i] = { el, cv: el.querySelector('canvas'), S: el.querySelector('.seat-S b'), hist: el.querySelector('.seat-hist'), ready: el.querySelector('.seat-ready'), mood: 'idle', bounce: 0 };
   }
 }
 function drawSeat(i) {
@@ -151,7 +151,10 @@ function renderRound() {
   });
   const first = !save.mealSeen && set.matchNo === 0 && match.round === 0;
   const grace = match.round > 0 || set.matchNo > 0 ? 700 : 0; // 新しい並びを見る間（この間は時計が止まっている）
-  meal = { myPick: null, t0: first ? null : performance.now() + grace, waiting: first, revealing: false, lastSec: null };
+  // CPU が「決めた」になるまでの時間（見た目だけ。何を選んだかは公開まで見せない）。全員が決めたら時間を待たずに公開する
+  const readyAt = [0, 1, 2, 3].map((i) => (i === 0 ? null : JUICE.cpuReadyMin + Math.random() * (JUICE.cpuReadyMax - JUICE.cpuReadyMin)));
+  meal = { myPick: null, t0: first ? null : performance.now() + grace, waiting: first, revealing: false, lastSec: null, readyAt, allAt: null };
+  setReady();
   $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す' : `${match.round + 1}皿目：皿の並びが変わった！ 5秒で選ぶ`;
   cancelAnimationFrame(mealRaf); mealRaf = requestAnimationFrame(mealTick);
 }
@@ -169,14 +172,29 @@ function mealTick(now) {
   tw.classList.toggle('urgent', left <= 2);
   if (sec !== meal.lastSec) { if (meal.lastSec != null && sec <= 2 && sec > 0) sfx.tick(); meal.lastSec = sec; }
   if (left <= 0) { reveal(); return; }
+  // 全員が決めたら、少しだけ待って（選び直せる間）公開する
+  setReady();
+  const allReady = meal.myPick != null && meal.readyAt.every((t, i) => i === 0 || (now - meal.t0) / 1000 >= t);
+  if (allReady && meal.allAt == null) { meal.allAt = now; $('mealHint').textContent = '全員決めた！ まもなく公開'; }
+  if (meal.allAt != null && now - meal.allAt >= JUICE.allReadyWait) { reveal(); return; }
   mealRaf = requestAnimationFrame(mealTick);
+}
+function setReady() {
+  if (!meal) return;
+  const el = (meal.t0 == null || meal.waiting) ? 0 : (performance.now() - meal.t0) / 1000;
+  for (let i = 0; i < 4; i++) {
+    const done = i === 0 ? meal.myPick != null : !meal.waiting && el >= meal.readyAt[i];
+    const r = seatEls[i].ready; const txt = meal.revealing ? '' : done ? '決めた！' : '考え中…';
+    if (r.textContent !== txt) { r.textContent = txt; r.classList.toggle('done', done); }
+  }
 }
 function pickPlate(pos) {
   if (!meal || meal.revealing) return;
   sfx.unlock();
-  if (meal.waiting) { meal.waiting = false; meal.t0 = performance.now(); save.mealSeen = true; persist(); $('mealHint').textContent = '時間まで選び直せる'; }
+  if (meal.waiting) { meal.waiting = false; meal.t0 = performance.now(); save.mealSeen = true; persist(); $('mealHint').textContent = '全員が決めたら公開（それまで選び直せる）'; }
   meal.myPick = match.plates[pos];
   sfx.pick();
+  setReady();
   for (const el of $('plates').children) {
     const on = Number(el.dataset.pos) === pos;
     el.classList.toggle('picked', on);
@@ -187,6 +205,7 @@ function pickPlate(pos) {
 
 function reveal() {
   meal.revealing = true;
+  for (let i = 0; i < 4; i++) { seatEls[i].ready.textContent = ''; seatEls[i].ready.classList.remove('done'); }
   $('timer').textContent = '0';
   $('mealHint').textContent = '公開！ 同じ皿は×（だれも食べられない）';
   for (const el of $('plates').children) { el.classList.add('locked'); el.querySelector('.my-mark')?.remove(); }
@@ -249,8 +268,8 @@ window.addEventListener('keydown', (e) => {
 // ---- 相撲 ----
 const ring = $('ring'); const rg = ring.getContext('2d');
 let sumo = null; let loop = 0; let lastT = 0; let acc = 0; let speed = 1; let introUntil = 0; let paused = false; let endAt = 0;
-const fx = { flash: [0, 0, 0, 0], sparks: [], shake: 0, ghosts: [] };
-const input = { keys: new Set(), padX: 0, padY: 0, padOn: false, btnHold: false, keyHold: false };
+const fx = { flash: [0, 0, 0, 0], sparks: [], shake: 0, ghosts: [], pops: [] };
+const input = { keys: new Set(), padX: 0, padY: 0, padOn: false, btnHold: false, keyHold: false, dodgeQ: false };
 
 function sizeRing() {
   const r = ring.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -264,7 +283,7 @@ function enterSumo() {
   $('sumoWins').innerHTML = winsHtml();
   $('sumoClock').textContent = `縮むまで ${L.TUNE.shrinkStart}秒`; $('sumoClock').classList.remove('warn');
   $('spectate').hidden = true; $('outLog').innerHTML = ''; speed = 1; $('controls').classList.remove('off'); $('fastBtn').textContent = '早送り';
-  fx.sparks = []; fx.ghosts = []; fx.flash = [0, 0, 0, 0]; fx.shake = 0;
+  fx.sparks = []; fx.ghosts = []; fx.pops = []; fx.flash = [0, 0, 0, 0]; fx.shake = 0;
   releaseInputs();
   sizeRing();
   endAt = 0;
@@ -283,7 +302,8 @@ function playerInput() {
   if (k.has('ArrowLeft') || k.has('a')) mx -= 1; if (k.has('ArrowRight') || k.has('d')) mx += 1;
   if (k.has('ArrowUp') || k.has('w')) my -= 1; if (k.has('ArrowDown') || k.has('s')) my += 1;
   if (input.padOn) { mx = input.padX; my = input.padY; }
-  return { mx, my, hold: input.btnHold || input.keyHold };
+  const dodge = input.dodgeQ; input.dodgeQ = false; // 押した瞬間の1回だけ
+  return { mx, my, hold: input.btnHold || input.keyHold, dodge };
 }
 
 function frame(now) {
@@ -305,13 +325,17 @@ function frame(now) {
   for (const p of fx.sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; p.life -= dt; }
   fx.sparks = fx.sparks.filter((p) => p.life > 0);
   for (const gh of fx.ghosts) gh.life -= dt;
+  for (const p of fx.pops) p.life -= dt;
+  fx.pops = fx.pops.filter((p) => p.life > 0);
   fx.ghosts = fx.ghosts.filter((gh) => gh.life > 0);
-  for (const b of sumo.bodies) if (b.alive && b.dashT > 0 && Math.random() < 0.6) fx.ghosts.push({ id: b.id, x: b.x, y: b.y, r: b.r, ang: b.ang, life: 0.14 });
+  for (const b of sumo.bodies) if (b.alive && (b.dashT > 0 || b.dodgeT > 0) && Math.random() < 0.6) fx.ghosts.push({ id: b.id, x: b.x, y: b.y, r: b.r, ang: b.ang, life: 0.14 });
   draw();
   // ボタンの見た目
   const me = sumo.bodies[0];
   $('dashRing').style.setProperty('--q', me.charging ? String(Math.min(1, me.chargeT / L.TUNE.chargeMax)) : '0');
   $('dashBtn').classList.toggle('cool', me.cdT > 0 || me.dashT > 0 || me.stunT > 0);
+  $('dodgeBtn').style.setProperty('--cd', String(Math.min(1, me.dodgeCd / L.TUNE.dodgeCd)));
+  $('dodgeBtn').classList.toggle('cool', me.dodgeCd > 0);
   const left = Math.ceil(L.TUNE.shrinkStart - sumo.t);
   $('sumoClock').textContent = left > 0 ? `縮むまで ${left}秒` : '土俵が縮む！';
   $('sumoClock').classList.toggle('warn', left <= 5);
@@ -325,6 +349,13 @@ function handleEvents() {
   for (const e of sumo.events) {
     if (e.type === 'dash') { sfx.dash(e.q); if (navigator.vibrate && e.id === 0) try { navigator.vibrate(10); } catch { /* */ } }
     else if (e.type === 'charge' && e.id === 0) sfx.charge();
+    else if (e.type === 'dodge') { if (e.id === 0) sfx.dodge(); }
+    else if (e.type === 'evade') {
+      // かわした！：すり抜けた瞬間だけ一言と光
+      sfx.evade(); fx.flash[e.id] = JUICE.flash;
+      for (let k = 0; k < 8; k++) { const a = Math.random() * Math.PI * 2; const sp = 50 + Math.random() * 90; fx.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.3, c: '#9fe8ff' }); }
+      fx.pops.push({ x: e.x, y: e.y, text: e.id === 0 ? 'かわした！' : 'かわされた！', life: 0.7, c: e.id === 0 ? '#2aa6d6' : COLORS[e.id].hex });
+    }
     else if (e.type === 'hit') {
       fx.flash[e.a] = JUICE.flash; fx.flash[e.b] = JUICE.flash;
       const heavy = Math.max(sumo.bodies[e.a].m, sumo.bodies[e.b].m);
@@ -336,7 +367,7 @@ function handleEvents() {
       sfx.out();
       for (let k = 0; k < 14; k++) { const a = Math.random() * Math.PI * 2; const sp = 40 + Math.random() * 120; fx.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.2, c: '#f7e6cf' }); }
       const nm = (i) => (i === 0 ? 'あなた' : COLORS[i].name);
-      const why = e.cause === 'pushed' ? `${nm(e.by)}に押されて場外` : e.cause === 'dash' ? '突進の勢いで場外' : e.cause === 'shrink' ? '土俵が縮んで場外' : '自分から場外';
+      const why = e.cause === 'pushed' ? `${nm(e.by)}に押されて場外` : e.cause === 'dodge' ? 'かわした勢いで場外' : e.cause === 'dash' ? '突進の勢いで場外' : e.cause === 'shrink' ? '土俵が縮んで場外' : '自分から場外';
       const sp = document.createElement('span'); sp.textContent = `${nm(e.id)}：${why}`; $('outLog').appendChild(sp); setTimeout(() => sp.remove(), 3000);
     }
   }
@@ -388,6 +419,15 @@ function draw() {
     }
     rg.textAlign = 'start';
   }
+  for (const p of fx.pops) {
+    const k = 1 - p.life / 0.7;
+    rg.globalAlpha = Math.min(1, p.life * 3);
+    rg.font = `900 ${Math.round(16 * v.s * 1.4)}px sans-serif`; rg.textAlign = 'center';
+    const px = v.cx + p.x * v.s; const py = v.cy + p.y * v.s - (30 + 30 * k) * v.s;
+    rg.lineWidth = 4; rg.strokeStyle = '#fff'; rg.fillStyle = p.c; rg.strokeText(p.text, px, py); rg.fillText(p.text, px, py);
+    rg.textAlign = 'start';
+  }
+  rg.globalAlpha = 1;
   for (const p of fx.sparks) {
     rg.fillStyle = p.c; rg.globalAlpha = Math.min(1, p.life * 4);
     rg.fillRect(v.cx + p.x * v.s - 2.5, v.cy + p.y * v.s - 2.5, 5, 5);
@@ -407,6 +447,7 @@ window.addEventListener('keydown', (e) => {
   if ($('sumo').hidden || !$('resultSheet').hidden) return;
   if (KEYMAP[e.key]) { input.keys.add(KEYMAP[e.key]); e.preventDefault(); }
   if (e.code === 'Space') { input.keyHold = true; e.preventDefault(); sfx.unlock(); }
+  if ((e.key === 'Shift' || e.key === 'x' || e.key === 'X') && !e.repeat) { input.dodgeQ = true; e.preventDefault(); }
   if (e.key === 'Escape' || e.key === 'p') togglePause(true);
 });
 window.addEventListener('keyup', (e) => {
@@ -436,8 +477,15 @@ const dashUp = (e) => { if (e.pointerId !== dashPointer) return; dashPointer = n
 dashBtn.addEventListener('pointerup', dashUp); dashBtn.addEventListener('pointercancel', dashUp);
 dashBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
+const dodgeBtn = $('dodgeBtn');
+dodgeBtn.addEventListener('pointerdown', (e) => { input.dodgeQ = true; dodgeBtn.classList.add('held'); sfx.unlock(); e.preventDefault(); });
+const dodgeUp = () => dodgeBtn.classList.remove('held');
+dodgeBtn.addEventListener('pointerup', dodgeUp); dodgeBtn.addEventListener('pointercancel', dodgeUp); dodgeBtn.addEventListener('pointerleave', dodgeUp);
+dodgeBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+dodgeBtn.addEventListener('click', (e) => { if (e.detail === 0) input.dodgeQ = true; });
+
 function releaseInputs() {
-  input.keys.clear(); input.keyHold = false; input.btnHold = false; dashBtn.classList.remove('held'); padEnd();
+  input.keys.clear(); input.keyHold = false; input.btnHold = false; input.dodgeQ = false; dashBtn.classList.remove('held'); padEnd();
   if (sumo) for (const b of sumo.bodies) if (b.id === 0) { b.charging = false; b.chargeT = 0; }
 }
 
@@ -490,7 +538,7 @@ function showResult() {
   let sub = `この試合：${L.mealMarks(res.rounds, 0)} → 体格 +${res.S[0]}`;
   if (!iWon && !res.draw) sub = `${COLORS[res.winner].name}が最後まで土俵に残った。` + sub;
   if (res.draw) sub = '同時に落ちた／時間切れで引き分け（勝ち数は変わらない）。' + sub;
-  if (!iWon && myOut.cause) sub += `／${myOut.cause === 'pushed' ? `${nm(myOut.by)}に押されて場外` : myOut.cause === 'dash' ? '突進の勢いで場外' : myOut.cause === 'shrink' ? '土俵が縮んで場外' : '場外'}`;
+  if (!iWon && myOut.cause) sub += `／${myOut.cause === 'pushed' ? `${nm(myOut.by)}に押されて場外` : myOut.cause === 'dodge' ? 'かわした勢いで場外' : myOut.cause === 'dash' ? '突進の勢いで場外' : myOut.cause === 'shrink' ? '土俵が縮んで場外' : '場外'}`;
   if (iWon) {
     const mx = Math.max(res.S[1], res.S[2], res.S[3]);
     if (res.S[0] < mx) sub = `食事 +${res.S[0]} 対 最大 +${mx}。小さい体で押し勝った！`;

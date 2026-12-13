@@ -157,6 +157,9 @@ export function drawArena(g, W, H, R, t, { pulse = 0 } = {}) {
 export function drawBody(g, v, b, fx = {}) {
   const x = v.cx + b.x * v.s; const y = v.cy + b.y * v.s; const r = b.r * v.s;
   const col = COLORS[b.id];
+  // かわしている間は半透明（すり抜ける）
+  const ga = g.globalAlpha;
+  if (b.dodgeT > 0) g.globalAlpha = ga * 0.5;
   // 影
   g.fillStyle = 'rgba(60,25,8,.3)'; g.beginPath(); g.ellipse(x + r * 0.12, y + r * 0.22, r * 1.02, r * 0.98, 0, 0, Math.PI * 2); g.fill();
   // ための輪（誰にも見える）
@@ -199,6 +202,7 @@ export function drawBody(g, v, b, fx = {}) {
     g.fillStyle = '#fff'; g.strokeStyle = COLORS[0].hex; g.lineWidth = 2.5;
     const ty = y - r - 16; g.beginPath(); g.moveTo(x, ty + 9); g.lineTo(x - 7, ty); g.lineTo(x + 7, ty); g.closePath(); g.fill(); g.stroke();
   }
+  g.globalAlpha = ga;
 }
 
 // 最後の押し出しの静止画（結果・共有）

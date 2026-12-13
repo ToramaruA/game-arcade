@@ -6,12 +6,15 @@
 // ---- 調整できる値（ここに集める） ----
 export const TUNE = {
   ringR: 210, ringMin: 0, shrinkStart: 30, shrinkEnd: 60, startDist: 120,
-  baseR: 24, // 体の半径 r = baseR√m（企画の 18 から、スマホで見える大きさに上げた）
-  massPerS: 0.06, vmax: 155, vmaxS: 0.015, tau0: 0.10, tauS: 0.008,
+  baseR: 24, // 体の半径 r = baseR × m^rExp（企画の 18 から、スマホで見える大きさに上げた）
+  // 体格の差（#130 で広げた）：食べた量 S=18 で重さ約3.2倍・半径約2倍。大きいほど遅く、小さいほど速い
+  massPerS: 0.12, rExp: 0.6, vmax: 165, vmaxS: 0.03, tau0: 0.10, tauS: 0.008,
   restitution: 0.45, extDecay: 0.35,
   chargeMax: 0.7, chargeAuto: 0.3, chargeMove: 0.45, turnBase: 180, turnS: 0.04,
   dashBase: 420, dashQ: 300, dashTime: 0.18, stunTime: 0.25, stunDecay: 0.45, cooldown: 0.8,
   reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
+  // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
+  dodgeSpeed: 340, dodgeTime: 0.2, dodgeCd: 1.2, dodgeEnd: 0.3,
   dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 1,
 };
 
@@ -53,10 +56,11 @@ export const PERSONAS = {
 };
 
 export const TIERS = {
-  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, longCharge: true, edge: 6, rest: 1.3, minHold: 0.55 },
-  intro: { name: '入門', think: 0.30, delay: 0.30, lead: 0, beta: 0, dodge: false, longCharge: true, edge: 20, rest: 0.3 },
-  standard: { name: '標準', think: 0.18, delay: 0.18, lead: 0.2, beta: 1.5, dodge: false, longCharge: false, edge: 26, rest: 0.25 },
-  hard: { name: '上級', think: 0.12, delay: 0.12, lead: 0.3, beta: 2.5, dodge: true, longCharge: false, edge: 36, rest: 0 },
+  // dodgeP：自分へ来る突進を「かわす」で避ける確率（入門は控えめ）
+  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.55 },
+  intro: { name: '入門', think: 0.30, delay: 0.30, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3 },
+  standard: { name: '標準', think: 0.18, delay: 0.18, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
+  hard: { name: '上級', think: 0.12, delay: 0.12, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
 };
 
 export const CARDS = [
@@ -159,7 +163,7 @@ export function commitRound(set, m, playerPick) {
 // ---- 相撲 ----
 export const bodyStats = (S) => {
   const m = 1 + TUNE.massPerS * S;
-  return { m, r: TUNE.baseR * Math.sqrt(m), vmax: TUNE.vmax / (1 + TUNE.vmaxS * S), tau: TUNE.tau0 + TUNE.tauS * S, turn: (TUNE.turnBase / (1 + TUNE.turnS * S)) * Math.PI / 180 };
+  return { m, r: TUNE.baseR * m ** TUNE.rExp, vmax: TUNE.vmax / (1 + TUNE.vmaxS * S), tau: TUNE.tau0 + TUNE.tauS * S, turn: (TUNE.turnBase / (1 + TUNE.turnS * S)) * Math.PI / 180 };
 };
 
 export const ringRadius = (t) => {
@@ -178,6 +182,7 @@ export function createSumo(set, m) {
     return {
       id: i, S: m.S[i], ...st, x, y, cvx: 0, cvy: 0, evx: 0, evy: 0, ang: Math.atan2(-y, -x),
       charging: false, chargeT: 0, dashT: 0, dashQ: 0, stunT: 0, cdT: 0, lastDashEnd: -9,
+      dodgeT: 0, dodgeCd: 0, evaded: false, lastDodgeEnd: -9,
       reelT: 0, alive: true, outT: null, cause: null, by: -1, hitBy: -1, hitT: -9, squash: 0,
       persona: i === 0 ? null : card.cpus[i - 1],
     };
@@ -191,7 +196,7 @@ export function createSumo(set, m) {
 
 const alive = (s) => s.bodies.filter((b) => b.alive);
 
-// 1ステップ進める。inputs[i] = { mx, my, hold }（0番だけ使う。CPU は中で決める。人を増やすときは inputs を使う）
+// 1ステップ進める。inputs[i] = { mx, my, hold, dodge }（dodge は押した瞬間だけ true）（0番だけ使う。CPU は中で決める。人を増やすときは inputs を使う）
 export function stepSumo(s, inputs = []) {
   if (s.over) return;
   const dt = TUNE.dt;
@@ -223,6 +228,7 @@ export function stepSumo(s, inputs = []) {
     for (const b of outs) {
       b.alive = false; b.outT = s.t;
       if (b.hitBy >= 0 && s.t - b.hitT <= TUNE.contactMemory) { b.cause = 'pushed'; b.by = b.hitBy; }
+      else if (b.dodgeT > 0 || s.t - b.lastDodgeEnd <= 0.6) b.cause = 'dodge';
       else if (s.t - b.lastDashEnd <= 1 || b.dashT > 0) b.cause = 'dash';
       else if (s.t > TUNE.shrinkStart) b.cause = 'shrink';
       else b.cause = 'walk';
@@ -246,7 +252,24 @@ function controlBody(s, b, inp, dt, ev) {
   const dy = len > 0.15 ? inp.my / Math.max(1, len) : 0;
   const mag = Math.min(1, len);
   b.squash = Math.max(0, b.squash - dt);
-  if (b.dashT > 0) {
+  b.dodgeCd = Math.max(0, b.dodgeCd - dt);
+  // かわす：押した瞬間に、入力の向き（なければ向きの横・土俵の中央寄り）へ短く跳ぶ
+  if (inp.dodge && b.dodgeT <= 0 && b.dodgeCd <= 0 && b.dashT <= 0 && b.stunT <= 0) {
+    let ux = dx; let uy = dy;
+    if (!(Math.abs(ux) + Math.abs(uy))) {
+      const sx = -Math.sin(b.ang); const sy = Math.cos(b.ang);
+      const sg = sx * -b.x + sy * -b.y >= 0 ? 1 : -1; ux = sx * sg; uy = sy * sg;
+    }
+    const sp = TUNE.dodgeSpeed / Math.sqrt(Math.sqrt(b.m));
+    b.charging = false; b.chargeT = 0; b.reelT = 0;
+    b.dodgeT = TUNE.dodgeTime; b.dodgeCd = TUNE.dodgeCd; b.evaded = false;
+    b.cvx = ux * sp; b.cvy = uy * sp; b.evx *= 0.3; b.evy *= 0.3;
+    ev.push({ type: 'dodge', id: b.id });
+  }
+  if (b.dodgeT > 0) {
+    b.dodgeT -= dt;
+    if (b.dodgeT <= 0) { b.dodgeT = 0; b.cvx *= TUNE.dodgeEnd; b.cvy *= TUNE.dodgeEnd; b.lastDodgeEnd = s.t; }
+  } else if (b.dashT > 0) {
     b.dashT -= dt;
     if (b.dashT <= 0) { b.dashT = 0; b.stunT = TUNE.stunTime; b.cdT = TUNE.cooldown; b.lastDashEnd = s.t; }
   } else if (b.stunT > 0 || b.reelT > 0) {
@@ -296,6 +319,13 @@ function collide(s, ev) {
       const dx = c.x - a.x; const dy = c.y - a.y;
       const d = Math.hypot(dx, dy) || 0.0001; const over = a.r + c.r - d;
       if (over <= 0) continue;
+      // かわしている間はぶつからない（突進をすり抜ける）
+      if (a.dodgeT > 0 || c.dodgeT > 0) {
+        for (const [dg, other] of [[a, c], [c, a]]) {
+          if (dg.dodgeT > 0 && other.dashT > 0 && !dg.evaded) { dg.evaded = true; ev.push({ type: 'evade', id: dg.id, from: other.id, x: dg.x, y: dg.y }); }
+        }
+        continue;
+      }
       const nx = dx / d; const ny = dy / d;
       const ia = 1 / a.m; const ic = 1 / c.m;
       // 位置の補正（重い方が動かない）
@@ -318,7 +348,7 @@ function collide(s, ev) {
 // ---- CPU の相撲 ----
 // 少し前（反応の遅れ）の位置しか見ない。未来の入力は見ない。
 function recordTrail(s) {
-  s.trail.push({ t: s.t, b: s.bodies.map((b) => ({ x: b.x, y: b.y, vx: b.cvx + b.evx, vy: b.cvy + b.evy, alive: b.alive, charging: b.charging, ang: b.ang, stun: b.stunT > 0 || b.dashT > 0 })) });
+  s.trail.push({ t: s.t, b: s.bodies.map((b) => ({ x: b.x, y: b.y, vx: b.cvx + b.evx, vy: b.cvy + b.evy, alive: b.alive, charging: b.charging, ang: b.ang, stun: b.stunT > 0 || b.dashT > 0, dashing: b.dashT > 0 })) });
   if (s.trail.length > 80) s.trail.shift();
 }
 
@@ -337,6 +367,7 @@ function cpuSumo(s, b) {
   }
   // ためている間：決めた長さまで押し続ける
   const cmd = { ...br.cmd };
+  br.cmd.dodge = false; // かわすは押した瞬間の1回だけ
   if (br.holdFor > 0) {
     cmd.hold = !(b.charging && b.chargeT >= br.holdFor);
     if (!b.charging && b.dashT > 0) { br.holdFor = 0; br.cmd.hold = false; cmd.hold = false; }
@@ -362,6 +393,24 @@ export function cpuThink(s, b, br, tier) {
     if (d < best) { best = d; tgt = { ...o, px, py }; }
   }
   br.target = tgt.id;
+  // 自分へ向かってくる突進を、かわす（難しさごとの確率。1回の突進につき1度だけ決める）
+  if (tier.dodgeP > 0 && b.dodgeCd <= 0) {
+    for (const o of others) {
+      if (!o.dashing) continue;
+      const ax = me.x - o.x; const ay = me.y - o.y; const d = Math.hypot(ax, ay) || 1;
+      const da = Math.abs(angDiff(Math.atan2(ay, ax), o.ang));
+      if (d < 150 + b.r && da < 0.5) {
+        const key = `${o.id}@${Math.round(s.bodies[o.id].lastDashEnd * 100)}`;
+        if (br.dodgeKey === key) break;
+        br.dodgeKey = key;
+        if (rngNext(s.rng) < tier.dodgeP) {
+          const sx = -ay / d; const sy = ax / d; const sg = sx * toC.x + sy * toC.y >= 0 ? 1 : -1;
+          br.holdFor = 0;
+          return { mx: sx * sg, my: sy * sg, hold: false, dodge: true };
+        }
+      }
+    }
+  }
   // 上級：自分へためている相手から横へ逃げる
   if (tier.dodge) {
     for (const o of others) {

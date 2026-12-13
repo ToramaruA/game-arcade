@@ -85,7 +85,7 @@
           <ul>
             <li><b>左のパッド</b>で動く</li>
             <li><b>突進</b>を長押しでためて、離すと向いた方へ突進</li>
-            <li>相手の<b>色の輪</b>は「ため中」の合図。横へよけて、空振りした相手を横から押そう</li>
+            <li>相手の<b>色の輪</b>は「ため中」の合図。突っ込んできたら<b>かわす</b>ですり抜けて、空振りした相手を横から押そう</li>
             <li>たくさん食べた人ほど重くて押し負けにくい（数字が体格）</li>
           </ul>
           <p class="guide-lesson" id="guideLesson"></p>
@@ -103,12 +103,18 @@
           <div class="pad-knob" id="padKnob"></div>
           <span class="ctl-label">うごく</span>
         </div>
-        <p class="keys-hint">矢印 / WASD で移動・Space で突進</p>
-        <button class="dash" id="dashBtn" type="button" aria-label="突進（長押しでため）">
-          <span class="dash-ring" id="dashRing"></span>
-          <span class="dash-txt">突進</span>
-          <span class="ctl-label">長押しでため</span>
-        </button>
+        <p class="keys-hint">矢印 / WASD で移動・Space で突進・Shift（または X）でかわす</p>
+        <div class="acts">
+          <button class="dodge" id="dodgeBtn" type="button" aria-label="かわす（パッドの向きへ横っ飛び。突進をすり抜ける）">
+            <span class="dodge-fill" id="dodgeFill"></span>
+            <span class="dodge-txt">かわす</span>
+          </button>
+          <button class="dash" id="dashBtn" type="button" aria-label="突進（長押しでため）">
+            <span class="dash-ring" id="dashRing"></span>
+            <span class="dash-txt">突進</span>
+            <span class="ctl-label">長押しでため</span>
+          </button>
+        </div>
       </div>
     </section>
 

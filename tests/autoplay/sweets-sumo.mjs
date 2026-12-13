@@ -35,7 +35,7 @@ const meal = {
 function makeSumoBrain(kind, { think = 0.1, delay = 0.1, sloppy = false } = {}) {
   const st = { sloppy, next: 0, cmd: { mx: 0, my: 0, hold: false }, holdFor: 0, hist: [] };
   return (s, rng) => {
-    st.hist.push({ t: s.t, b: s.bodies.map((b) => ({ x: b.x, y: b.y, alive: b.alive, charging: b.charging, ang: b.ang, stun: b.stunT > 0 || b.dashT > 0, vx: b.cvx + b.evx, vy: b.cvy + b.evy })) });
+    st.hist.push({ t: s.t, b: s.bodies.map((b) => ({ x: b.x, y: b.y, alive: b.alive, charging: b.charging, ang: b.ang, stun: b.stunT > 0 || b.dashT > 0, dashing: b.dashT > 0, vx: b.cvx + b.evx, vy: b.cvy + b.evy })) });
     if (st.hist.length > 80) st.hist.shift();
     const me = s.bodies[0];
     if (s.t >= st.next) {
@@ -44,6 +44,7 @@ function makeSumoBrain(kind, { think = 0.1, delay = 0.1, sloppy = false } = {}) 
       st.cmd = SUMO[kind](s, me, view, st, rng);
     }
     const c = { ...st.cmd };
+    st.cmd.dodge = false; // かわすは押した瞬間の1回だけ
     if (st.holdFor > 0) { c.hold = !(me.charging && me.chargeT >= st.holdFor); if (!me.charging && me.dashT > 0) { st.holdFor = 0; st.cmd.hold = false; c.hold = false; } }
     return c;
   };
@@ -76,12 +77,27 @@ const SUMO = {
     return { mx: Math.cos(a), my: Math.sin(a), hold: h };
   },
   // 核：相手のためを見て横へ逃げ、空振り・硬直を横から押す。中央側から外へ押す角度を取る。縁では止まる
-  smart(s, me, view, st) {
+  smart(s, me, view, st, rng) {
     const R = s.R; const d0 = Math.hypot(me.x, me.y) || 1; const toC = { x: -me.x / d0, y: -me.y / d0 };
     const os = others(s, view); if (!os.length) return { mx: toC.x, my: toC.y, hold: false };
     if (me.charging) {
       const t = os.find((o) => o.id === st.tgt) || nearest(me, os);
       const d = Math.hypot(t.x - me.x, t.y - me.y) || 1; return { mx: (t.x - me.x) / d, my: (t.y - me.y) / d, hold: true };
+    }
+    // 核（#130）：自分へ来る突進を「かわす」ですり抜ける（初心者は半分くらい間に合わない）
+    if (me.dodgeCd <= 0) {
+      for (const o of os) {
+        if (!o.dashing) continue;
+        const ax = me.x - o.x; const ay = me.y - o.y; const d = Math.hypot(ax, ay) || 1;
+        if (d < 150 + me.r && Math.abs(angDiff(Math.atan2(ay, ax), o.ang)) < 0.5) {
+          const key = `${o.id}@${Math.round(s.bodies[o.id].lastDashEnd * 100)}`;
+          if (st.dodgeKey === key) break;
+          st.dodgeKey = key;
+          if (st.sloppy && rngNext(rng) < 0.5) break;
+          const sx = -ay / d; const sy = ax / d; const sg = sx * toC.x + sy * toC.y >= 0 ? 1 : -1;
+          st.holdFor = 0; return { mx: sx * sg, my: sy * sg, hold: false, dodge: true };
+        }
+      }
     }
     if (d0 > R - me.r - 30) return { mx: toC.x, my: toC.y, hold: false };
     // 自分へためている相手がいれば横へ（中央寄りに）

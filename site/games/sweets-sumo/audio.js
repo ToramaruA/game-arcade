@@ -39,6 +39,8 @@ export const sfx = {
   charge() { tone(220, 0.5, { type: 'sine', vol: 0.04, slide: 2.2 }); },
   dash(q) { noise(0.16, { vol: 0.05 + q * 0.04, freq: 900 + q * 700 }); },
   hit(J, mass) { const f = Math.max(70, 220 / Math.sqrt(mass)); tone(f, 0.14, { type: 'sine', vol: Math.min(0.3, 0.08 + J / 1800) }); noise(0.06, { vol: 0.04, freq: 600 }); },
+  dodge() { noise(0.12, { vol: 0.05, freq: 2200 }); },
+  evade() { tone(880, 0.08, { type: 'triangle', vol: 0.08 }); tone(1320, 0.1, { type: 'triangle', vol: 0.06, at: 0.06 }); },
   out() { tone(500, 0.45, { type: 'triangle', vol: 0.1, slide: 0.35 }); },
   hakkeyoi() { tone(392, 0.12, { type: 'square', vol: 0.05 }); tone(523, 0.18, { type: 'square', vol: 0.05, at: 0.12 }); },
   win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.1, at: i * 0.09 })); },

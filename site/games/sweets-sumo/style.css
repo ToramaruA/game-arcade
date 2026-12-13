@@ -166,6 +166,16 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; color: inhe
 .pad-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #e8d6bd); box-shadow: 0 4px 0 #b99a76; pointer-events: none; }
 .ctl-label { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: .72rem; font-weight: 800; color: rgba(255,247,236,.75); white-space: nowrap; pointer-events: none; }
 .keys-hint { margin: 0; font-size: .75rem; color: rgba(255,247,236,.6); text-align: center; }
+.acts { position: relative; flex: none; width: 208px; height: 150px; }
+.acts .dash { position: absolute; right: 0; bottom: 0; }
+/* かわす：突進（赤い丸）と押し間違えないよう、形（横長の角丸）・色（水色）・位置（左上に離す）を変える */
+.dodge { position: absolute; left: 0; top: 0; width: 84px; height: 46px; border-radius: 14px; border: 0; touch-action: none; overflow: hidden;
+  background: linear-gradient(180deg, #7fe0ff, #2aa6d6); color: #06324a; font-weight: 900; font-size: 1.02rem;
+  box-shadow: 0 4px 0 #156f93, 0 6px 14px rgba(0,0,0,.3); user-select: none; -webkit-user-select: none; }
+.dodge.held { transform: translateY(3px); box-shadow: 0 1px 0 #156f93; }
+.dodge-fill { position: absolute; left: 0; bottom: 0; height: 100%; width: calc(var(--cd, 0) * 100%); background: rgba(6,50,74,.45); pointer-events: none; }
+.dodge.cool { filter: saturate(.5) brightness(.9); }
+.dodge-txt { position: relative; pointer-events: none; }
 .dash { position: relative; width: 128px; height: 128px; border-radius: 50%; border: 0; flex: none; touch-action: none;
   background: radial-gradient(circle at 45% 35%, #ff8a80, var(--berry) 60%, #b72d26); color: #fff; font-weight: 900; font-size: 1.45rem;
   box-shadow: 0 6px 0 #8a211c, 0 8px 18px rgba(0,0,0,.35); user-select: none; -webkit-user-select: none; }
@@ -205,3 +215,6 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; color: inhe
 .arcade-link { text-align: center; padding: 16px; font-size: .8rem; opacity: .5; color: var(--milk); }
 .arcade-link a { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .hud-timer.urgent { animation: none; } }
+/* 食事：だれが決めたか（何を選んだかは公開まで見せない） */
+.seat-ready { display: inline-block; min-height: 18px; font-size: .72rem; font-weight: 800; color: rgba(58,36,24,.55); }
+.seat-ready.done { color: #fff; background: #3aa35a; padding: 1px 8px; border-radius: 999px; }

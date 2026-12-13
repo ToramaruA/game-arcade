@@ -186,3 +186,62 @@ test('共有：文は実際の記録と一致し、URLは同じ条件を開く',
   assert.equal(L.cardByNo('2').name, 'ケーキ争奪戦');
   assert.equal(L.cardByNo('99'), null);
 });
+
+// ---- #130：体格の差を広げる・かわす ----
+function lone(Ss) {
+  // 2人だけを向かい合わせに置いた相撲（ほかの2人は場外にして止める）
+  const set = L.createSet(1, 7); const m = L.startMatch(set);
+  m.S = [Ss[0], Ss[1], 0, 0]; m.phase = 'sumo';
+  const s = L.createSumo(set, m);
+  for (const b of s.bodies) { b.persona = null; }
+  s.bodies[2].alive = false; s.bodies[3].alive = false;
+  s.bodies[0].x = 0; s.bodies[0].y = 60; s.bodies[1].x = 0; s.bodies[1].y = -60;
+  s.bodies[1].ang = Math.PI / 2; s.bodies[0].ang = -Math.PI / 2;
+  return s;
+}
+
+test('体格の差：食べた量18の体は、0の体より半径が約2倍・重さが3倍以上（見て分かる差）', () => {
+  const small = L.bodyStats(0); const big = L.bodyStats(18);
+  assert.ok(big.r / small.r >= 1.9, `半径の比 ${(big.r / small.r).toFixed(2)}`);
+  assert.ok(big.m / small.m >= 3, `重さの比 ${(big.m / small.m).toFixed(2)}`);
+  assert.ok(small.vmax > big.vmax * 1.4, '小さいほど速い');
+});
+
+test('かわす：突進をすり抜けて（ぶつからず）、「かわした」が起きる。連発はできない', () => {
+  const s = lone([3, 12]);
+  s.t = 1; // 縮む前
+  // 1番（大きい）が自分へ最大までためて突進
+  const hold = { mx: 0, my: 1, hold: true };
+  for (let k = 0; k < 90; k++) L.stepSumo(s, [idle(), hold]);
+  let evaded = false; let dodged = false; let hit = false;
+  for (let k = 0; k < 120 && s.bodies[0].alive; k++) {
+    const d = Math.hypot(s.bodies[0].x - s.bodies[1].x, s.bodies[0].y - s.bodies[1].y);
+    const press = !dodged && s.bodies[1].dashT > 0 && d < 120;
+    if (press) dodged = true;
+    L.stepSumo(s, [{ mx: 1, my: 0, hold: false, dodge: press }, { mx: 0, my: 1, hold: false }]);
+    for (const e of s.events) { if (e.type === 'evade' && e.id === 0) evaded = true; if (e.type === 'hit') hit = true; }
+    s.events.length = 0;
+  }
+  assert.ok(dodged, '突進が来た');
+  assert.ok(evaded, '突進をすり抜けた');
+  assert.equal(hit, false, 'ぶつかっていない');
+  assert.ok(s.bodies[0].alive, '自分は残っている');
+  // 使ったあとは、しばらく使えない
+  const b = s.bodies[0]; b.dodgeCd = 0.5; b.dodgeT = 0;
+  L.stepSumo(s, [{ mx: 1, my: 0, hold: false, dodge: true }]);
+  assert.equal(b.dodgeT, 0, '使えない時間の間は出ない');
+});
+
+test('かわさないと、同じ突進で押し飛ばされる（かわすに意味がある）', () => {
+  const s = lone([3, 12]); s.t = 1;
+  const hold = { mx: 0, my: 1, hold: true };
+  for (let k = 0; k < 90; k++) L.stepSumo(s, [idle(), hold]);
+  let hit = false;
+  for (let k = 0; k < 120; k++) { L.stepSumo(s, [idle(), { mx: 0, my: 1, hold: false }]); for (const e of s.events) if (e.type === 'hit') hit = true; s.events.length = 0; }
+  assert.ok(hit);
+});
+
+test('CPU のかわし：はじめてのカードでは使わず、入門のカードでは控えめに使う', () => {
+  assert.equal(L.TIERS.gentle.dodgeP, 0);
+  assert.ok(L.TIERS.intro.dodgeP > 0 && L.TIERS.intro.dodgeP < L.TIERS.hard.dodgeP);
+});
