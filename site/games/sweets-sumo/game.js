@@ -290,7 +290,7 @@ function enterSumo() {
   if (!save.guided[set.card]) {
     $('guideLesson').textContent = `この対戦のねらい：${card.lesson}`;
     $('guide').hidden = false; introUntil = Infinity;
-  } else { callout('はっけよい！'); sfx.hakkeyoi(); introUntil = performance.now() + 1000; }
+  } else { callout(`${set.matchNo + 1}番目　はっけよい！`); sfx.hakkeyoi(); introUntil = performance.now() + 1600; } // #133：2試合目からも一呼吸おいて始める
   lastT = performance.now(); acc = 0;
   cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
 }

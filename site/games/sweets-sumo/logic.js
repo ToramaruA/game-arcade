@@ -18,7 +18,7 @@ export const TUNE = {
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
   dodgeSpeed: 430, dodgeTime: 0.18, dodgeCd: 1.0, dodgeEnd: 0.3,
   // #133 かわした後の反撃：突進をすり抜けた直後の counterTime 秒は、ためなしで最大の突進が出る（少し強い）
-  counterTime: 0.9, counterBoost: 1.15,
+  counterTime: 0.9, counterBoost: 1.15, evadeNear: 40,
   // #133 土俵際の踏ん張り：縁で外へ押されているとき、パッドを内側へ倒すと外向きの勢いを強く殺す。使える量（秒）に限りがあり、使わないと戻る
   braceEdge: 0.8, braceDecay: 0.12, braceMax: 0.35, braceRegen: 0.25, braceMinOut: 25,
   dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 2.5,
@@ -222,6 +222,7 @@ export function stepSumo(s, inputs = []) {
     for (const b of s.bodies) if (b.alive) { b.x += (b.cvx + b.evx) * dt / sub; b.y += (b.cvy + b.evy) * dt / sub; }
     collide(s, ev);
   }
+  nearMiss(s, ev);
   s.t += dt;
   s.R = ringRadius(s.t);
   // 場外（全身が外へ出たら脱落）
@@ -339,6 +340,18 @@ function fireDash(s, b, ev, boost = 1) {
   b.cvx = Math.cos(b.ang) * sp; b.cvy = Math.sin(b.ang) * sp;
   b.dashT = TUNE.dashTime; b.squash = 0.08;
   ev.push({ type: 'dash', id: b.id, q, counter: boost > 1 });
+}
+
+// かわしている間に、相手の突進がすぐそば（evadeNear 以内）を通ったら、すり抜けと同じく「かわした」にする（#133：早めに押しても反撃につながるように）
+function nearMiss(s, ev) {
+  for (const dg of s.bodies) {
+    if (!dg.alive || dg.dodgeT <= 0 || dg.evaded) continue;
+    for (const o of s.bodies) {
+      if (o === dg || !o.alive || o.dashT <= 0) continue;
+      const gap = Math.hypot(o.x - dg.x, o.y - dg.y) - o.r - dg.r;
+      if (gap < TUNE.evadeNear) { dg.evaded = true; dg.counterT = TUNE.counterTime; ev.push({ type: 'evade', id: dg.id, from: o.id, x: dg.x, y: dg.y }); break; }
+    }
+  }
 }
 
 function collide(s, ev) {
