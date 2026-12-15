@@ -111,9 +111,9 @@ test('相撲：全身が外に出たら脱落。押した相手と原因を記�
   assert.equal(s.over, true); assert.equal(s.winner, 0);
 });
 
-test('相撲：shrinkStart 秒から土俵が縮み、shrinkEnd 秒で終わる（今は24秒・50秒）。2人以上残れば引き分け', () => {
+test('相撲：shrinkStart 秒から土俵が縮み、shrinkEnd 秒で終わる（今は30秒・60秒）。2人以上残れば引き分け', () => {
   const { shrinkStart: a, shrinkEnd: z } = L.TUNE;
-  assert.ok(a === 24 && z === 50, '#133 で決めた値');
+  assert.ok(a === 30 && z === 60, '#134 で元に戻した値');
   assert.equal(L.ringRadius(0), L.TUNE.ringR);
   assert.equal(L.ringRadius(a), L.TUNE.ringR);
   assert.ok(L.ringRadius((a + z) / 2) < L.TUNE.ringR && L.ringRadius((a + z) / 2) > L.TUNE.ringMin);
@@ -265,7 +265,7 @@ test('CPU のかわし：はじめてのカードでは使わず、入門のカ�
   assert.ok(L.TIERS.intro.dodgeP > 0 && L.TIERS.intro.dodgeP < L.TIERS.hard.dodgeP);
 });
 
-// ---- #133：かわした後の反撃・土俵際の踏ん張り ----
+// ---- #133：かわした後の反撃（土俵際の踏ん張りは #134 で外した） ----
 test('かわした後の反撃：突進をすり抜けた直後は、ためなしで最大より強い突進がすぐ出る', () => {
   const s = lone([3, 12]); s.t = 1;
   const hold = { mx: 0, my: 1, hold: true };
@@ -287,21 +287,4 @@ test('かわした後の反撃：突進をすり抜けた直後は、ためな�
   const b = s.bodies[0]; b.dashT = 0; b.stunT = 0; b.cdT = 0; b.counterT = 0; b.charging = false;
   L.stepSumo(s, [{ mx: 0, my: -1, hold: true }]);
   assert.equal(b.charging, true);
-});
-
-test('土俵際の踏ん張り：縁で外へ押されたとき、内側へ倒すと外へ出にくい。使える量に限りがある', () => {
-  const run = (inward, braceLeft = L.TUNE.braceMax) => {
-    const s = lone([6, 6]); s.t = 1;
-    const b = s.bodies[0]; s.bodies[1].alive = false; s.bodies[1].x = 999;
-    s.bodies[2].alive = true; s.bodies[2].x = 0; s.bodies[2].y = -150; s.bodies[2].persona = null; // 試合を続けるための3人目（遠くで止まっている）
-    b.x = s.R - b.r * 0.5; b.y = 0; b.evx = 260; b.evy = 0; b.reelT = 0.3; b.brace = braceLeft; // 外へ強く押されて、よろけた直後
-    for (let k = 0; k < 120 && b.alive; k++) { L.stepSumo(s, [{ mx: inward ? -1 : 0, my: 0, hold: false }, idle(), idle()]); s.events.length = 0; }
-    return b;
-  };
-  assert.equal(run(false).alive, false, '何もしないと場外');
-  assert.equal(run(true, 0).alive, false, '踏ん張りを使い切っていると、内側へ倒しても場外');
-  const kept = run(true);
-  assert.equal(kept.alive, true, '内側へ倒すと踏ん張れる');
-  assert.ok(kept.brace < L.TUNE.braceMax, '踏ん張りの量を使った');
-  assert.equal(L.TIERS.gentle.brace, false, 'はじめてのカードの CPU は踏ん張らない');
 });

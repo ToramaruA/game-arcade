@@ -99,6 +99,12 @@ const SUMO = {
         }
       }
     }
+    // 核（#133）：かわした直後の金色の間に、いちばん近い相手（できれば空振りした相手）へ反撃
+    if (me.counterT > 0 && me.dodgeT <= 0) {
+      let t = null; let bd = 1e9;
+      for (const o of os) { const d = Math.hypot(o.x - me.x, o.y - me.y) - (o.stun ? 80 : 0); if (d < bd) { bd = d; t = o; } }
+      if (t) { const dx = t.x - me.x; const dy = t.y - me.y; const d = Math.hypot(dx, dy) || 1; st.holdFor = 0; return { mx: dx / d, my: dy / d, hold: true }; }
+    }
     if (d0 > R - me.r - 30) return { mx: toC.x, my: toC.y, hold: false };
     // 自分へためている相手がいれば横へ（中央寄りに）
     for (const o of os) {
@@ -145,7 +151,7 @@ export const strategies = [
   { id: 'mealOnly', name: '食事だけ読む（相撲は直進）', kind: 'naive', meal: 'read', sumo: 'straight' },
   { id: 'sumoOnly', name: '相撲だけ上手（皿はでたらめ）', kind: 'core', meal: 'random', sumo: 'smart' },
   { id: 'beginner', name: '初心者（大まかな読み＋溜めをよける・遅い反応）', kind: 'core', level: 'beginner', meal: 'readNoisy', sumo: 'smart', sloppy: true, think: 0.25, delay: 0.25 },
-  { id: 'expert', name: '上級者（読み＋空振りを横押し＋外向きの角度）', kind: 'core', level: 'expert', meal: 'read', sumo: 'smart', think: 0.1, delay: 0.1 },
+  { id: 'expert', name: '上級者（読み＋空振りを横押し＋外向きの角度）', kind: 'core', level: 'expert', meal: 'read', sumo: 'smart', think: 0.2, delay: 0.15 }, // #134：動きが軽くなり、0.1秒ごとに考え直すと狙いが定まらず弱くなったため（初心者は 0.25／0.25 のまま）
 ];
 
 export function play(stage, strategy, seed) {

@@ -5,7 +5,7 @@
 
 // ---- 調整できる値（ここに集める） ----
 export const TUNE = {
-  ringR: 210, ringMin: 0, shrinkStart: 24, shrinkEnd: 50, startDist: 120, // #133：縮み始めを 30→24 秒、終わりを 60→50 秒に（試合が長引かないように）
+  ringR: 210, ringMin: 0, shrinkStart: 30, shrinkEnd: 60, startDist: 120, // #134：踏ん張りを外したので、#133 で早めた縮む時間を元に戻した
   baseR: 24, // 体の半径 r = baseR × m^rExp（企画の 18 から、スマホで見える大きさに上げた）
   // 体格の差（#130 で広げた）：食べた量 S=18 で重さ約3.2倍・半径約2倍。大きいほど遅く、小さいほど速い
   // 速さ（#131 で全体に約3割速くした：移動・ため・突進・かわす）
@@ -19,8 +19,6 @@ export const TUNE = {
   dodgeSpeed: 430, dodgeTime: 0.18, dodgeCd: 1.0, dodgeEnd: 0.3,
   // #133 かわした後の反撃：突進をすり抜けた直後の counterTime 秒は、ためなしで最大の突進が出る（少し強い）
   counterTime: 0.9, counterBoost: 1.15, evadeNear: 40,
-  // #133 土俵際の踏ん張り：縁で外へ押されているとき、パッドを内側へ倒すと外向きの勢いを強く殺す。使える量（秒）に限りがあり、使わないと戻る
-  braceEdge: 0.8, braceDecay: 0.12, braceMax: 0.35, braceRegen: 0.25, braceMinOut: 25,
   dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 2.5,
 };
 
@@ -64,10 +62,10 @@ export const PERSONAS = {
 export const TIERS = {
   // dodgeP：自分へ来る突進を「かわす」で避ける確率（入門は控えめ）
   // open：始まってから突進しない秒数（はっけよいの直後に押し出されて終わらないように。#130 の初見テスト）
-  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, brace: false, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
-  intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, brace: false, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
-  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, brace: true, longCharge: false, edge: 26, rest: 0.25 },
-  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, brace: true, longCharge: false, edge: 36, rest: 0 },
+  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
+  intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
+  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
+  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
 };
 
 export const CARDS = [
@@ -189,7 +187,7 @@ export function createSumo(set, m) {
     return {
       id: i, S: m.S[i], ...st, x, y, cvx: 0, cvy: 0, evx: 0, evy: 0, ang: Math.atan2(-y, -x),
       charging: false, chargeT: 0, dashT: 0, dashQ: 0, stunT: 0, cdT: 0, lastDashEnd: -9,
-      dodgeT: 0, dodgeCd: 0, evaded: false, lastDodgeEnd: -9, counterT: 0, brace: TUNE.braceMax, bracing: false,
+      dodgeT: 0, dodgeCd: 0, evaded: false, lastDodgeEnd: -9, counterT: 0,
       reelT: 0, alive: true, outT: null, cause: null, by: -1, hitBy: -1, hitT: -9, squash: 0,
       persona: i === 0 ? null : card.cpus[i - 1],
     };
@@ -310,27 +308,6 @@ function controlBody(s, b, inp, dt, ev) {
     }
   }
   const e = Math.exp(-dt / TUNE.extDecay); b.evx *= e; b.evy *= e;
-  brace(s, b, dx, dy, mag, dt, ev);
-}
-
-// 土俵際の踏ん張り：縁の近くで外へ押されているとき、内側へ入力すると外向きの勢いを強く殺す（押されてよろけている間も効く）
-function brace(s, b, dx, dy, mag, dt, ev) {
-  const d = Math.hypot(b.x, b.y) || 1; const ox = b.x / d; const oy = b.y / d; // 外向き
-  const outV = b.evx * ox + b.evy * oy + (b.dashT > 0 ? 0 : b.cvx * ox + b.cvy * oy);
-  const nearEdge = d > s.R - b.r * TUNE.braceEdge;
-  const inward = mag > 0.3 && -(dx * ox + dy * oy) > 0.5;
-  const cpuOk = !b.persona || TIERS[s.tier].brace;
-  const can = cpuOk && nearEdge && inward && b.dashT <= 0 && b.dodgeT <= 0 && b.brace > 0 && outV > TUNE.braceMinOut;
-  if (can) {
-    if (!b.bracing) ev.push({ type: 'brace', id: b.id, x: b.x, y: b.y });
-    b.bracing = true; b.brace = Math.max(0, b.brace - dt);
-    const k = Math.exp(-dt / TUNE.braceDecay);
-    const eo = b.evx * ox + b.evy * oy; if (eo > 0) { b.evx -= eo * (1 - k) * ox; b.evy -= eo * (1 - k) * oy; }
-    const co = b.cvx * ox + b.cvy * oy; if (co > 0) { b.cvx -= co * (1 - k) * ox; b.cvy -= co * (1 - k) * oy; }
-  } else {
-    b.bracing = false;
-    if (!nearEdge || !inward) b.brace = Math.min(TUNE.braceMax, b.brace + TUNE.braceRegen * dt);
-  }
 }
 
 function fireDash(s, b, ev, boost = 1) {

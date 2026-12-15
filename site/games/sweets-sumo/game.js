@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = L.COLORS;
 
 // 演出の強さ（ここで調整）
-const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, revealTime: 1000, cpuReadyMin: 0.8, cpuReadyMax: 2.6, allReadyWait: 600 };
+const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, revealTime: 1000, allReadyWait: 600 };
 
 // ---- 保存 ----
 const SAVE_KEY = 'sweets-sumo.v1';
@@ -151,8 +151,8 @@ function renderRound() {
   });
   const first = !save.mealSeen && set.matchNo === 0 && match.round === 0;
   const grace = match.round > 0 || set.matchNo > 0 ? 700 : 0; // 新しい並びを見る間（この間は時計が止まっている）
-  // CPU が「決めた」になるまでの時間（見た目だけ。何を選んだかは公開まで見せない）。全員が決めたら時間を待たずに公開する
-  const readyAt = [0, 1, 2, 3].map((i) => (i === 0 ? null : JUICE.cpuReadyMin + Math.random() * (JUICE.cpuReadyMax - JUICE.cpuReadyMin)));
+  // CPU はすぐ「決めた！」（何を選んだかは公開まで見せない）。自分が選んだら、時間を待たずに公開する
+  const readyAt = [null, 0, 0, 0]; // #134：CPU はすぐ決める（悩む時間は見せない）
   meal = { myPick: null, t0: first ? null : performance.now() + grace, waiting: first, revealing: false, lastSec: null, readyAt, allAt: null };
   setReady();
   $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す' : `${match.round + 1}皿目：皿の並びが変わった！ 5秒で選ぶ`;
@@ -183,8 +183,8 @@ function setReady() {
   if (!meal) return;
   const el = (meal.t0 == null || meal.waiting) ? 0 : (performance.now() - meal.t0) / 1000;
   for (let i = 0; i < 4; i++) {
-    const done = i === 0 ? meal.myPick != null : !meal.waiting && el >= meal.readyAt[i];
-    const r = seatEls[i].ready; const txt = meal.revealing ? '' : done ? '決めた！' : '考え中…';
+    const done = i === 0 ? meal.myPick != null : true; // CPU はいつも「決めた！」
+    const r = seatEls[i].ready; const txt = meal.revealing || !done ? '' : '決めた！';
     if (r.textContent !== txt) { r.textContent = txt; r.classList.toggle('done', done); }
   }
 }
@@ -357,12 +357,6 @@ function handleEvents() {
     if (e.type === 'dash') { sfx.dash(e.q); if (navigator.vibrate && e.id === 0) try { navigator.vibrate(10); } catch { /* */ } }
     else if (e.type === 'charge' && e.id === 0) sfx.charge();
     else if (e.type === 'dodge') { if (e.id === 0) { sfx.dodge(); const b = sumo.bodies[0]; fx.pops.push({ x: b.x, y: b.y + b.r * 0.4, text: 'スッ', life: 0.45, c: '#2aa6d6' }); } }
-    else if (e.type === 'brace') {
-      // 土俵際の踏ん張り：足もとから土ぼこり
-      for (let k = 0; k < 10; k++) { const a = Math.random() * Math.PI * 2; const sp = 30 + Math.random() * 70; fx.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, c: '#d9b98c' }); }
-      fx.pops.push({ x: e.x, y: e.y, text: 'ふんばり！', life: 0.6, c: e.id === 0 ? '#3a2418' : COLORS[e.id].hex });
-      if (e.id === 0) sfx.dodge();
-    }
     else if (e.type === 'evade') {
       // かわした！：すり抜けた瞬間だけ一言と光
       sfx.evade(); fx.flash[e.id] = JUICE.flash;
