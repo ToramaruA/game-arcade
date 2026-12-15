@@ -336,6 +336,7 @@ function frame(now) {
   $('dashBtn').classList.toggle('cool', me.cdT > 0 || me.dashT > 0 || me.stunT > 0);
   $('dodgeBtn').style.setProperty('--cd', String(Math.min(1, me.dodgeCd / L.TUNE.dodgeCd)));
   $('dodgeBtn').classList.toggle('cool', me.dodgeCd > 0);
+  $('dashBtn').classList.toggle('counter', me.counterT > 0 && me.dodgeT <= 0);
   const left = Math.ceil(L.TUNE.shrinkStart - sumo.t);
   $('sumoClock').textContent = left > 0 ? `縮むまで ${left}秒` : '土俵が縮む！';
   $('sumoClock').classList.toggle('warn', left <= 5);
@@ -347,9 +348,21 @@ function frame(now) {
 
 function handleEvents() {
   for (const e of sumo.events) {
+    if (e.type === 'dash' && e.counter) {
+      // 反撃：かわした直後の、ためなしの強い突進
+      const b = sumo.bodies[e.id];
+      fx.pops.push({ x: b.x, y: b.y, text: '反撃！', life: 0.7, c: '#e2453c' });
+      if (e.id === 0 && !reduceMotion()) fx.shake = 0.12;
+    }
     if (e.type === 'dash') { sfx.dash(e.q); if (navigator.vibrate && e.id === 0) try { navigator.vibrate(10); } catch { /* */ } }
     else if (e.type === 'charge' && e.id === 0) sfx.charge();
     else if (e.type === 'dodge') { if (e.id === 0) { sfx.dodge(); const b = sumo.bodies[0]; fx.pops.push({ x: b.x, y: b.y + b.r * 0.4, text: 'スッ', life: 0.45, c: '#2aa6d6' }); } }
+    else if (e.type === 'brace') {
+      // 土俵際の踏ん張り：足もとから土ぼこり
+      for (let k = 0; k < 10; k++) { const a = Math.random() * Math.PI * 2; const sp = 30 + Math.random() * 70; fx.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, c: '#d9b98c' }); }
+      fx.pops.push({ x: e.x, y: e.y, text: 'ふんばり！', life: 0.6, c: e.id === 0 ? '#3a2418' : COLORS[e.id].hex });
+      if (e.id === 0) sfx.dodge();
+    }
     else if (e.type === 'evade') {
       // かわした！：すり抜けた瞬間だけ一言と光
       sfx.evade(); fx.flash[e.id] = JUICE.flash;
@@ -412,6 +425,12 @@ function draw() {
     const k = 0.5 + 0.5 * Math.sin(performance.now() / 110);
     rg.strokeStyle = `rgba(47,125,225,${0.4 + 0.5 * k})`; rg.lineWidth = 4;
     rg.beginPath(); rg.arc(v.cx + me0.x * v.s, v.cy + me0.y * v.s, (me0.r + 10 + 6 * k) * v.s, 0, Math.PI * 2); rg.stroke();
+  }
+  // 反撃できる間：自分のまわりに金色の輪（突進ボタンも光る）
+  if (me0.alive && me0.counterT > 0) {
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 60);
+    rg.strokeStyle = `rgba(242,183,5,${0.55 + 0.4 * k})`; rg.lineWidth = 5;
+    rg.beginPath(); rg.arc(v.cx + me0.x * v.s, v.cy + me0.y * v.s, (me0.r + 8 + 4 * k) * v.s, 0, Math.PI * 2); rg.stroke();
   }
   if (me0.alive && me0.charging) {
     const q = Math.min(1, me0.chargeT / L.TUNE.chargeMax);

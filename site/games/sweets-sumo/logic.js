@@ -5,18 +5,22 @@
 
 // ---- 調整できる値（ここに集める） ----
 export const TUNE = {
-  ringR: 210, ringMin: 0, shrinkStart: 30, shrinkEnd: 60, startDist: 120,
+  ringR: 210, ringMin: 0, shrinkStart: 24, shrinkEnd: 50, startDist: 120, // #133：縮み始めを 30→24 秒、終わりを 60→50 秒に（試合が長引かないように）
   baseR: 24, // 体の半径 r = baseR × m^rExp（企画の 18 から、スマホで見える大きさに上げた）
   // 体格の差（#130 で広げた）：食べた量 S=18 で重さ約3.2倍・半径約2倍。大きいほど遅く、小さいほど速い
   // 速さ（#131 で全体に約3割速くした：移動・ため・突進・かわす）
-  // #132：最高速度を上げた。動き出しの加速（vmax ÷ tau）は #131 と同じになるように tau も合わせた
-  massPerS: 0.12, rExp: 0.6, vmax: 280, vmaxS: 0.03, tau0: 0.089, tauS: 0.0076,
+  // #133：動きを軽く。思った方へすぐ動き、離すとすぐ止まる（tau を小さく、止まるときはさらに速く）
+  massPerS: 0.12, rExp: 0.6, vmax: 260, vmaxS: 0.03, tau0: 0.04, tauS: 0.004, brakeK: 0.6,
   restitution: 0.45, extDecay: 0.35,
   chargeMax: 0.5, chargeAuto: 2.5, /* #132：ため切っても勝手に出ない（離すまで待つ。2.5秒で自動で出る安全弁だけ残す） */ chargeMove: 0, /* #132：ため中はその場から動けない（向きだけ変えられる） */ turnBase: 240, turnS: 0.04,
   dashBase: 540, dashQ: 380, dashTime: 0.18, stunTime: 0.22, stunDecay: 0.45, cooldown: 0.6,
-  reelPerDv: 0.0015, reelMax: 0.5, // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
+  reelPerDv: 0.0015, reelMax: 0.3, // #133：押されたあと操作できない時間を短く（0.5→0.3） // 強く押されたら少しの間、踏ん張れない（入力で加速しない）
   // かわす（#130）：短い横っ飛び。その間はぶつからない（突進をすり抜ける）。連発できない
   dodgeSpeed: 430, dodgeTime: 0.18, dodgeCd: 1.0, dodgeEnd: 0.3,
+  // #133 かわした後の反撃：突進をすり抜けた直後の counterTime 秒は、ためなしで最大の突進が出る（少し強い）
+  counterTime: 0.9, counterBoost: 1.15,
+  // #133 土俵際の踏ん張り：縁で外へ押されているとき、パッドを内側へ倒すと外向きの勢いを強く殺す。使える量（秒）に限りがあり、使わないと戻る
+  braceEdge: 0.8, braceDecay: 0.12, braceMax: 0.35, braceRegen: 0.25, braceMinOut: 25,
   dt: 1 / 120, mealTime: 5, revealTime: 1, meals: 3, winsToSet: 3, contactMemory: 2.5,
 };
 
@@ -60,10 +64,10 @@ export const PERSONAS = {
 export const TIERS = {
   // dodgeP：自分へ来る突進を「かわす」で避ける確率（入門は控えめ）
   // open：始まってから突進しない秒数（はっけよいの直後に押し出されて終わらないように。#130 の初見テスト）
-  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
-  intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
-  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
-  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
+  gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, brace: false, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
+  intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, brace: false, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
+  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, brace: true, longCharge: false, edge: 26, rest: 0.25 },
+  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, brace: true, longCharge: false, edge: 36, rest: 0 },
 };
 
 export const CARDS = [
@@ -185,7 +189,7 @@ export function createSumo(set, m) {
     return {
       id: i, S: m.S[i], ...st, x, y, cvx: 0, cvy: 0, evx: 0, evy: 0, ang: Math.atan2(-y, -x),
       charging: false, chargeT: 0, dashT: 0, dashQ: 0, stunT: 0, cdT: 0, lastDashEnd: -9,
-      dodgeT: 0, dodgeCd: 0, evaded: false, lastDodgeEnd: -9,
+      dodgeT: 0, dodgeCd: 0, evaded: false, lastDodgeEnd: -9, counterT: 0, brace: TUNE.braceMax, bracing: false,
       reelT: 0, alive: true, outT: null, cause: null, by: -1, hitBy: -1, hitT: -9, squash: 0,
       persona: i === 0 ? null : card.cpus[i - 1],
     };
@@ -256,6 +260,7 @@ function controlBody(s, b, inp, dt, ev) {
   const mag = Math.min(1, len);
   b.squash = Math.max(0, b.squash - dt);
   b.dodgeCd = Math.max(0, b.dodgeCd - dt);
+  b.counterT = Math.max(0, b.counterT - dt);
   // かわす：押した瞬間に、入力の向き（なければ向きの横・土俵の中央寄り）へ短く跳ぶ
   if (inp.dodge && b.dodgeT <= 0 && b.dodgeCd <= 0 && b.dashT <= 0 && b.stunT <= 0) {
     let ux = dx; let uy = dy;
@@ -288,8 +293,10 @@ function controlBody(s, b, inp, dt, ev) {
         const lim = b.turn * dt; b.ang += Math.max(-lim, Math.min(lim, d));
       } else b.ang = want;
     }
-    // ため・突進
-    if (inp.hold && !b.charging && b.cdT <= 0) { b.charging = true; b.chargeT = 0; ev.push({ type: 'charge', id: b.id }); }
+    // ため・突進（かわした直後の反撃は、ためなしで最大の突進）
+    if (inp.hold && !b.charging && b.cdT <= 0 && b.counterT > 0) {
+      b.counterT = 0; b.chargeT = TUNE.chargeMax; fireDash(s, b, ev, TUNE.counterBoost);
+    } else if (inp.hold && !b.charging && b.cdT <= 0) { b.charging = true; b.chargeT = 0; ev.push({ type: 'charge', id: b.id }); }
     if (b.charging) {
       b.chargeT += dt;
       if (!inp.hold || b.chargeT >= TUNE.chargeMax + TUNE.chargeAuto) fireDash(s, b, ev);
@@ -297,20 +304,41 @@ function controlBody(s, b, inp, dt, ev) {
     if (b.dashT <= 0) {
       const sp = b.vmax * mag * (b.charging ? TUNE.chargeMove : 1);
       const tx = dx * sp; const ty = dy * sp;
-      const k = 1 - Math.exp(-dt / b.tau);
+      const k = 1 - Math.exp(-dt / (b.tau * (mag > 0 && !b.charging ? 1 : TUNE.brakeK)));
       b.cvx += (tx - b.cvx) * k; b.cvy += (ty - b.cvy) * k;
     }
   }
   const e = Math.exp(-dt / TUNE.extDecay); b.evx *= e; b.evy *= e;
+  brace(s, b, dx, dy, mag, dt, ev);
 }
 
-function fireDash(s, b, ev) {
+// 土俵際の踏ん張り：縁の近くで外へ押されているとき、内側へ入力すると外向きの勢いを強く殺す（押されてよろけている間も効く）
+function brace(s, b, dx, dy, mag, dt, ev) {
+  const d = Math.hypot(b.x, b.y) || 1; const ox = b.x / d; const oy = b.y / d; // 外向き
+  const outV = b.evx * ox + b.evy * oy + (b.dashT > 0 ? 0 : b.cvx * ox + b.cvy * oy);
+  const nearEdge = d > s.R - b.r * TUNE.braceEdge;
+  const inward = mag > 0.3 && -(dx * ox + dy * oy) > 0.5;
+  const cpuOk = !b.persona || TIERS[s.tier].brace;
+  const can = cpuOk && nearEdge && inward && b.dashT <= 0 && b.dodgeT <= 0 && b.brace > 0 && outV > TUNE.braceMinOut;
+  if (can) {
+    if (!b.bracing) ev.push({ type: 'brace', id: b.id, x: b.x, y: b.y });
+    b.bracing = true; b.brace = Math.max(0, b.brace - dt);
+    const k = Math.exp(-dt / TUNE.braceDecay);
+    const eo = b.evx * ox + b.evy * oy; if (eo > 0) { b.evx -= eo * (1 - k) * ox; b.evy -= eo * (1 - k) * oy; }
+    const co = b.cvx * ox + b.cvy * oy; if (co > 0) { b.cvx -= co * (1 - k) * ox; b.cvy -= co * (1 - k) * oy; }
+  } else {
+    b.bracing = false;
+    if (!nearEdge || !inward) b.brace = Math.min(TUNE.braceMax, b.brace + TUNE.braceRegen * dt);
+  }
+}
+
+function fireDash(s, b, ev, boost = 1) {
   const q = Math.min(1, b.chargeT / TUNE.chargeMax);
   b.charging = false; b.chargeT = 0; b.dashQ = q;
-  const sp = (TUNE.dashBase + TUNE.dashQ * q) / Math.sqrt(b.m);
+  const sp = boost * (TUNE.dashBase + TUNE.dashQ * q) / Math.sqrt(b.m);
   b.cvx = Math.cos(b.ang) * sp; b.cvy = Math.sin(b.ang) * sp;
   b.dashT = TUNE.dashTime; b.squash = 0.08;
-  ev.push({ type: 'dash', id: b.id, q });
+  ev.push({ type: 'dash', id: b.id, q, counter: boost > 1 });
 }
 
 function collide(s, ev) {
@@ -325,7 +353,7 @@ function collide(s, ev) {
       // かわしている間はぶつからない（突進をすり抜ける）
       if (a.dodgeT > 0 || c.dodgeT > 0) {
         for (const [dg, other] of [[a, c], [c, a]]) {
-          if (dg.dodgeT > 0 && other.dashT > 0 && !dg.evaded) { dg.evaded = true; ev.push({ type: 'evade', id: dg.id, from: other.id, x: dg.x, y: dg.y }); }
+          if (dg.dodgeT > 0 && other.dashT > 0 && !dg.evaded) { dg.evaded = true; dg.counterT = TUNE.counterTime; ev.push({ type: 'evade', id: dg.id, from: other.id, x: dg.x, y: dg.y }); }
         }
         continue;
       }

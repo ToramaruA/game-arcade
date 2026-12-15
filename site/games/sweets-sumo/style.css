@@ -220,3 +220,10 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; color: inhe
 .seat-ready.done { color: #fff; background: #3aa35a; padding: 1px 8px; border-radius: 999px; }
 .seat-persona { overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
 .seat-persona { font-size: .72rem; }
+
+/* #133 反撃できる間：突進ボタンが金色に光る */
+.dash.counter { box-shadow: 0 6px 0 #8a211c, 0 0 0 5px #f2b705, 0 0 26px rgba(242,183,5,.9); }
+/* #133：説明が増えたので、スマホでも「はっけよい！」まで収まるよう詰める */
+.guide ul { font-size: .82rem; line-height: 1.45; margin: 4px 0 6px; }
+.guide .guide-goal { margin-bottom: 4px; }
+.guide .guide-lesson { margin: 4px 0 8px; }
