@@ -24,50 +24,151 @@ export function assertReadOnly(query) {
 }
 
 export function makeClient(token, fetchImpl = fetch) {
-  if (!token) throw new Error('BUFFER_API_KEY secret is missing.');
+  if (!token) throw Object.assign(new Error('BUFFER_API_KEY secret is missing.'), { kind: 'missing_key', stage: 'config' });
   return async function bufferQuery(query, variables = {}) {
     assertReadOnly(query);
-    const response = await fetchImpl(BUFFER_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!response.ok) throw new Error('Buffer API returned HTTP ' + response.status);
-    const result = await response.json();
-    if (result.errors?.length) {
+    let response;
+    try {
+      response = await fetchImpl(BUFFER_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (cause) {
+      const timeout = cause?.name === 'TimeoutError' || cause?.name === 'AbortError';
+      throw Object.assign(new Error(timeout ? 'Buffer API timed out' : 'Could not reach Buffer API'), { kind: timeout ? 'timeout' : 'network' });
+    }
+    let result = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (!response.ok) {
+      const error = new Error('Buffer API returned HTTP ' + response.status);
+      error.http = response.status;
+      if (Array.isArray(result?.errors) && result.errors.length) {
+        error.info = gqlErrorInfo(result.errors);
+        // 問い合わせの検証エラーを HTTP 400 で返す GraphQL サーバーもある
+        if (response.status === 400) error.graphql = true;
+      }
+      throw error;
+    }
+    if (result?.errors?.length) {
       const first = result.errors[0];
       const error = new Error('Buffer GraphQL error (' + (first.extensions?.code || 'unknown') + '): ' +
         String(first.message || '').replaceAll(token, '***'));
       error.graphql = true;
+      error.http = response.status;
+      error.info = gqlErrorInfo(result.errors);
       throw error;
+    }
+    if (!result || typeof result !== 'object' || !result.data) {
+      throw Object.assign(new Error('Buffer API returned no data'), { kind: 'unexpected_shape', http: response.status });
     }
     return result.data;
   };
 }
 
+// ---- 失敗の診断（公開ログ・公開 Issue に出してよい形だけ） ----
+// 応答の原文・鍵・ID は出さない。出すのは、決まった段階名・HTTP 状態・許可リストにある分類・こちらが送った項目名だけ。
+export const STAGES = {
+  config: '設定（鍵）', account: '接続・認証（account）', channels: 'チャンネル一覧', channel_select: 'X チャンネルの選択',
+  schema: 'スキーマ照会', posts: '投稿履歴の取得', metrics: '指標（metrics）の取得', optional_fields: '任意項目の取得', status: '状態（status）の取得',
+};
+const GQL_CODES = new Set(['GRAPHQL_VALIDATION_FAILED', 'GRAPHQL_PARSE_FAILED', 'BAD_USER_INPUT', 'BAD_REQUEST', 'UNAUTHENTICATED', 'UNAUTHORIZED',
+  'FORBIDDEN', 'NOT_FOUND', 'RATE_LIMITED', 'RATE_LIMIT_EXCEEDED', 'TOO_MANY_REQUESTS', 'INTERNAL_SERVER_ERROR', 'QUERY_COMPLEXITY_EXCEEDED',
+  'PERSISTED_QUERY_NOT_FOUND', 'OPERATION_RESOLUTION_FAILURE', 'TIMEOUT']);
+const MESSAGE_CLASSES = [
+  ['unknown_field', /Cannot query field/i],
+  ['needs_subselection', /must have a selection of subfields/i],
+  ['no_subselection_allowed', /must not have a selection/i],
+  ['missing_argument', /argument "?\w+"? of type .* is required|required argument/i],
+  ['unknown_argument', /Unknown argument/i],
+  ['bad_variable', /Variable "\$\w+"|got invalid value|Expected value of type|Expected type/i],
+  ['unknown_type', /Unknown type/i],
+  ['introspection_disabled', /introspection/i],
+  ['rate_limited', /rate.?limit|too many requests/i],
+  ['complexity', /complexity|too (?:deep|complex)|depth/i],
+  ['auth_or_permission_message', /unauthori[sz]ed|unauthenticated|not authori[sz]ed|forbidden|permission|access denied|invalid (?:api )?(?:key|token)/i],
+  ['plan_or_feature_message', /\bplan\b|upgrade|not available|not enabled/i],
+  ['not_found_message', /not found/i],
+  ['internal_message', /internal (?:server )?error|unexpected error/i],
+];
+// こちらが送る問い合わせに出てくる名前だけ（応答から拾ってもよい名前）
+const KNOWN_NAMES = new Set(['account', 'organizations', 'channels', 'posts', 'edges', 'node', 'pageInfo', 'hasNextPage', 'endCursor', 'id', 'text',
+  'metrics', '__type', 'fields', 'service', 'isDisconnected', 'isLocked', 'organizationId', 'filter', 'channelIds', 'first', 'after', 'input', 'status',
+  'Post', 'Query', 'OrganizationId', 'ChannelId', 'PostsInput', 'PostsFiltersInput', ...SCALAR_FIELDS, ...METRIC_FIELDS]);
+
+export function gqlErrorInfo(errors) {
+  const codes = new Set(); const classes = new Set(); const names = new Set(); const paths = new Set();
+  for (const e of (Array.isArray(errors) ? errors : []).slice(0, 5)) {
+    const code = String(e?.extensions?.code || '').toUpperCase();
+    if (code) codes.add(GQL_CODES.has(code) ? code : 'OTHER');
+    const message = String(e?.message || '');
+    const hit = MESSAGE_CLASSES.filter(([, re]) => re.test(message)).map(([k]) => k);
+    (hit.length ? hit : ['unclassified']).forEach((k) => classes.add(k));
+    for (const m of message.matchAll(/"\$?([A-Za-z_][A-Za-z0-9_]{0,40})"/g)) if (KNOWN_NAMES.has(m[1])) names.add(m[1]);
+    if (Array.isArray(e?.path)) paths.add(e.path.slice(0, 6).map((p) => (typeof p === 'number' ? '#' : KNOWN_NAMES.has(p) ? p : '?')).join('.'));
+  }
+  return { codes: [...codes], classes: [...classes], names: [...names], paths: [...paths].slice(0, 3) };
+}
+
+// 失敗を、公開してよい短い文字列にする（例：「段階=posts・HTTP 200・GraphQL GRAPHQL_VALIDATION_FAILED・分類 unknown_field・項目 externalLink」）
+export function describeBufferError(error, stage = error?.stage) {
+  const parts = ['段階=' + (STAGES[stage] ? stage : 'unknown')];
+  const kind = error?.kind;
+  if (kind === 'missing_key') parts.push('鍵が未設定');
+  else if (kind === 'timeout') parts.push('タイムアウト');
+  else if (kind === 'network') parts.push('通信できない');
+  else if (kind === 'unexpected_shape') parts.push('応答の形が想定外');
+  else if (kind === 'channel_count') parts.push('X チャンネルが ' + (Number.isInteger(error.count) ? error.count : '?') + ' 件（1 件でない）');
+  if (Number.isInteger(error?.http)) parts.push('HTTP ' + error.http);
+  const info = error?.info;
+  if (info) {
+    if (info.codes.length) parts.push('GraphQL ' + info.codes.join('/'));
+    else if (error.graphql) parts.push('GraphQL エラー（コードなし）');
+    if (info.classes.length) parts.push('分類 ' + info.classes.join('/'));
+    if (info.names.length) parts.push('項目 ' + info.names.join('/'));
+    if (info.paths.length) parts.push('位置 ' + info.paths.join(' '));
+  }
+  if (parts.length === 1) parts.push('処理の失敗');
+  return parts.join('・');
+}
+
+// 段階名を付けて、どこで失敗したか分かるようにする
+export async function step(stage, fn) {
+  try { return await fn(); } catch (error) {
+    if (error && typeof error === 'object' && !error.stage) error.stage = stage;
+    throw error;
+  }
+}
+
 const unwrap = (type) => { let t = type; while (t?.ofType) t = t.ofType; return t; };
 
 // Which Post fields (and metric subfields) exist. Falls back to Buffer's documented example.
+// Only leaf fields (scalar/enum) without required arguments are selected, so a field that is an
+// object or needs arguments cannot break the whole posts query.
+const TYPE_REF = 'type { kind name ofType { kind name ofType { kind name ofType { kind name } } } }';
+const isLeaf = (type) => { const t = unwrap(type); return !t?.kind || t.kind === 'SCALAR' || t.kind === 'ENUM'; };
+const needsArgs = (field) => (field.args || []).some((a) => a?.type?.kind === 'NON_NULL' && a.defaultValue == null);
 export async function discoverPostFields(q) {
   const fallback = { scalars: ['status', 'dueAt', 'metricsUpdatedAt'], metrics: METRIC_FIELDS, introspected: false };
   let post;
   try {
-    post = (await q('query { __type(name: "Post") { fields { name type { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } }')).__type;
+    post = (await q('query { __type(name: "Post") { fields { name args { type { kind } defaultValue } ' + TYPE_REF + ' } } }')).__type;
   } catch (error) {
     if (!error.graphql) throw error;
-    return fallback;
+    return { ...fallback, schemaError: describeBufferError(error, 'schema') };
   }
   if (!post?.fields?.length) return fallback;
   const names = new Map(post.fields.map((f) => [f.name, f]));
-  const scalars = SCALAR_FIELDS.filter((name) => names.has(name));
+  const usable = (name) => names.has(name) && isLeaf(names.get(name).type) && !needsArgs(names.get(name));
+  const scalars = SCALAR_FIELDS.filter(usable);
   let metrics = [];
-  const metricType = names.has('metrics') ? unwrap(names.get('metrics').type) : null;
-  if (metricType?.name) {
+  const metricsField = names.get('metrics');
+  const metricType = metricsField && !needsArgs(metricsField) ? unwrap(metricsField.type) : null;
+  if (metricType?.name && metricType.kind !== 'SCALAR' && metricType.kind !== 'ENUM') {
     try {
-      const sub = (await q('query ($n: String!) { __type(name: $n) { fields { name } } }', { n: metricType.name })).__type;
-      const subNames = new Set((sub?.fields || []).map((f) => f.name));
-      metrics = METRIC_FIELDS.filter((name) => subNames.has(name));
+      const sub = (await q('query ($n: String!) { __type(name: $n) { fields { name args { type { kind } defaultValue } ' + TYPE_REF + ' } } }', { n: metricType.name })).__type;
+      metrics = METRIC_FIELDS.filter((name) => (sub?.fields || []).some((f) => f.name === name && isLeaf(f.type) && !needsArgs(f)));
     } catch (error) {
       if (!error.graphql) throw error;
       metrics = METRIC_FIELDS;
@@ -82,18 +183,22 @@ export function postSelection(fields) {
 }
 
 export async function findXChannel(q) {
-  const data = await q('query { account { organizations { id } } }');
+  const data = await step('account', () => q('query { account { organizations { id } } }'));
+  if (!Array.isArray(data?.account?.organizations)) {
+    throw Object.assign(new Error('Buffer account query returned no organizations'), { kind: 'unexpected_shape', stage: 'account' });
+  }
   const matches = [];
-  for (const organization of data?.account?.organizations || []) {
-    const channels = await q(
+  for (const organization of data.account.organizations) {
+    const channels = await step('channels', () => q(
       'query ($org: OrganizationId!) { channels(input: { organizationId: $org }) { id service isDisconnected isLocked } }',
-      { org: organization.id });
+      { org: organization.id }));
     for (const channel of channels?.channels || []) {
       if (['twitter', 'x'].includes(String(channel.service).toLowerCase())) matches.push({ ...channel, organizationId: organization.id });
     }
   }
   if (matches.length !== 1) {
-    throw new Error('Exactly one X channel is required, but found ' + matches.length + '. Not guessing the account.');
+    throw Object.assign(new Error('Exactly one X channel is required, but found ' + matches.length + '. Not guessing the account.'),
+      { kind: 'channel_count', count: matches.length, stage: 'channel_select' });
   }
   return matches[0];
 }
@@ -114,6 +219,55 @@ export async function fetchPosts(q, channel, fields, status = null) {
     if (!after) break;
   }
   return { posts, complete: false };
+}
+
+// 投稿履歴を、必須の項目（id・text）を優先して読む。
+// 任意の項目（指標・sentAt 等・status）が API と合わずに GraphQL の検証エラーになったら、エラーが名指しした項目だけを外して読み直し、
+// 外した項目は「取得に失敗」として個別に返す（0 にはしない）。名指しがないときだけ、指標 → 任意項目 → status の順に外す（原因は未特定と書く）。
+// レート制限・内部エラー・HTTP・通信の失敗は、項目のせいにせず読み直さない。
+const SCHEMA_MISMATCH = new Set(['unknown_field', 'needs_subselection', 'no_subselection_allowed', 'missing_argument', 'unknown_argument', 'unknown_type']);
+const isSchemaMismatch = (error) => !!error?.graphql && (error.info?.classes || []).some((c) => SCHEMA_MISMATCH.has(c));
+export async function fetchPostHistory(q, channel, fields, status = null) {
+  let current = { ...fields, scalars: [...fields.scalars], metrics: [...fields.metrics] };
+  const failed = [];
+  const note = (part, error, named) => {
+    const reason = describeBufferError(error, part) + (named ? '' : '（原因の項目は特定できず、順に外した）');
+    const prev = failed.find((f) => f.part === part);
+    if (prev) prev.reason = reason; else failed.push({ part, reason });
+  };
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      const result = await step('posts', () => fetchPosts(q, channel, current, status));
+      return { ...result, fields: current, failed };
+    } catch (error) {
+      error.stage = 'posts';
+      if (!isSchemaMismatch(error)) throw error;
+      const names = error.info?.names || [];
+      if (current.metrics.length && names.some((n) => n === 'metrics' || METRIC_FIELDS.includes(n))) {
+        current = { ...current, metrics: [] }; note('metrics', error, true); continue;
+      }
+      const named = current.scalars.filter((f) => names.includes(f));
+      if (named.length) {
+        current = { ...current, scalars: current.scalars.filter((f) => !named.includes(f)) };
+        note(named.includes('status') && named.length === 1 ? 'status' : 'optional_fields', error, true);
+        if (named.includes('status') && named.length > 1) note('status', error, true);
+        continue;
+      }
+      if (current.metrics.length) { current = { ...current, metrics: [] }; note('metrics', error, false); continue; }
+      if (current.scalars.some((f) => f !== 'status')) { current = { ...current, scalars: current.scalars.filter((f) => f === 'status') }; note('optional_fields', error, false); continue; }
+      if (current.scalars.length) { current = { ...current, scalars: [] }; note('status', error, false); continue; }
+      throw error; // id・text だけでも合わない
+    }
+  }
+  throw Object.assign(new Error('Too many retries'), { stage: 'posts' });
+}
+
+// 接続 → チャンネル選択 → スキーマ照会 → 投稿履歴（指標は任意）を順に読む
+export async function readXHistory(q) {
+  const channel = await findXChannel(q);
+  const fields = await step('schema', () => discoverPostFields(q));
+  const history = await fetchPostHistory(q, channel, fields, null);
+  return { channel, requested: fields, ...history };
 }
 
 // Only explicit link/URL clicks count as link clicks; a bare "clicks" is kept separate.
@@ -245,19 +399,20 @@ export function format(report) {
 
 export async function run({ token, fetchImpl = fetch, games = [] }) {
   const q = makeClient(token, fetchImpl);
-  const channel = await findXChannel(q);
-  const fields = await discoverPostFields(q);
-  const all = await fetchPosts(q, channel, fields, null);
+  const { channel, requested, fields, posts, complete, failed } = await readXHistory(q);
+  const all = { posts, complete };
   let sent;
   try {
-    sent = await fetchPosts(q, channel, fields, 'sent');
+    sent = await step('posts', () => fetchPosts(q, channel, fields, 'sent'));
   } catch (error) {
     // If the status filter is not supported, fall back to the status field of all posts.
     if (!error.graphql || !fields.scalars.includes('status')) throw error;
     sent = { posts: all.posts.filter((p) => String(p.status).toLowerCase() === 'sent'), complete: all.complete };
   }
-  const report = analyze({ sent: sent.posts, all: all.posts, fields, sentComplete: sent.complete, allComplete: all.complete, games });
-  return { report, text: format(report), channelState: { disconnected: !!channel.isDisconnected, locked: !!channel.isLocked } };
+  const report = analyze({ sent: sent.posts, all: all.posts, fields: { ...fields, introspected: requested.introspected }, sentComplete: sent.complete, allComplete: all.complete, games });
+  const notes = [requested.schemaError && 'スキーマ照会：' + requested.schemaError, ...failed.map((f) => '外して読み直した項目（' + (STAGES[f.part] || f.part) + '）：' + f.reason)].filter(Boolean);
+  const text = format(report) + (notes.length ? '\n\n### 取得できなかった項目（診断）\n\n' + notes.map((n) => '- ' + n).join('\n') : '');
+  return { report, text, failed, channelState: { disconnected: !!channel.isDisconnected, locked: !!channel.isLocked } };
 }
 
 export async function main() {
@@ -272,9 +427,8 @@ export async function main() {
 
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
-    const token = process.env.BUFFER_API_KEY;
-    console.error('X metrics report failed (nothing was posted or changed): ' +
-      (token ? String(error.message).replaceAll(token, '***') : error.message));
+    // 公開ログなので、応答の原文は出さず、段階名・HTTP 状態・許可リストにある分類だけを出す
+    console.error('X metrics report failed (nothing was posted or changed): ' + describeBufferError(error));
     process.exitCode = 1;
   });
 }

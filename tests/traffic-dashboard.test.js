@@ -117,7 +117,7 @@ test('Buffer だけ失敗：PV は更新し、X は「まだ取得できてい�
   const { state, result } = await collect({ ...base, fetchImpl: mockFetch({ buffer: 'fail' }).fetchImpl });
   assert.deepEqual([result.pv, result.x], [true, false]);
   const text = render({ state, games, now: NOW });
-  assert.match(text, /⚠ \*\*X の投稿はまだ取得できていない\*\*（2026-12-17 06:47 JST・HTTP 500）/);
+  assert.match(text, /⚠ \*\*X の投稿はまだ取得できていない\*\*（2026-12-17 06:47 JST・段階=account・HTTP 500）/, '失敗した段階と HTTP 状態を出す');
   assert.doesNotMatch(text, /送信済み：/);
   assert.match(text, /\*\*PV 10\*\*/);
 });
@@ -126,7 +126,7 @@ test('鍵がないときは通信せずに「鍵が未設定」。両方だめ�
   let calls = 0;
   const { state, result } = await collect({ ...base, cfToken: '', bufferToken: '', fetchImpl: async () => { calls++; } });
   assert.equal(calls, 0);
-  assert.deepEqual(result.errors, { pv: '鍵が未設定', x: '鍵が未設定' });
+  assert.deepEqual(result.errors, { pv: '鍵が未設定', x: '段階=config・鍵が未設定' });
   const text = render({ state, games, now: NOW });
   assert.match(text, /PVはまだ取得できていない/);
 });
