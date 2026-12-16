@@ -58,13 +58,14 @@ test('指標（metrics）だけ合わないとき：投稿履歴は読み、指�
   assert.doesNotMatch(text, /表示 0|いいね 0/);
   noLeak(text); noLeak(result.xPartial.join('\n'));
   assert.equal(calls.filter((q) => q.includes('posts(')).length, 2, '指標を外して1回だけ読み直す');
+  assert.match(state.x.last.rows[0].at, /^2026-12-10/, 'sentAt は外さない');
 });
 
 test('任意項目（externalLink 等）も合わないとき：id・text・status だけで読み、件数は出す', async () => {
   const { fetchImpl } = mockBuffer({ reject: (q) => q.includes('posts(') && /externalLink/.test(q) && gqlError(`Cannot query field "externalLink" on type "Post". ${RAW}`) });
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, true);
-  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields'], '指標は原因ではないと確かめて、指標は読む');
+  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields'], '名指しされた externalLink だけ外し、指標は読む');
   assert.equal(state.x.last.sent, 1);
   assert.equal(state.x.last.withMetrics, 1);
   const text = render({ state, games, now: NOW });
@@ -80,8 +81,9 @@ test('指標と任意項目の両方が合わないとき：両方を個別に�
     gqlError(/externalLink/.test(q) ? 'Cannot query field "externalLink" on type "Post".' : 'Cannot query field "metrics" on type "Post".') });
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, true);
-  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['metrics', 'optional_fields']);
-  assert.match(state.x.last.metricsError, /項目 metrics/, '指標の失敗理由は、指標だけを足した読み直しのもの');
+  assert.deepEqual(state.x.last.partial.map((p) => p.part).sort(), ['metrics', 'optional_fields']);
+  assert.match(state.x.last.metricsError, /項目 metrics/, '指標の失敗理由は、指標を名指ししたエラーのもの');
+  assert.match(state.x.last.rows[0].at, /^2026-12-10/, 'externalLink だけ外し、sentAt は読む');
 });
 
 test('status も読めないとき：投稿の総数だけ出し、送信済み・失敗の件数は「取得不可」（0 にしない）', async () => {
@@ -98,7 +100,7 @@ test('必須の投稿履歴（id・text）も読めないときだけ失敗。�
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, false);
   assert.equal(result.errors.x, '段階=posts・HTTP 200・GraphQL RATE_LIMIT_EXCEEDED・分類 rate_limited・位置 posts');
-  assert.equal(calls.filter((q) => q.includes('posts(')).length, 4, '指標→任意項目→status→必須だけ、の順に最大4回');
+  assert.equal(calls.filter((q) => q.includes('posts(')).length, 1, 'レート制限は項目のせいにせず、読み直さない');
   noLeak(render({ state, games, now: NOW }));
 });
 
@@ -157,4 +159,15 @@ test('日別 PV の合計が期間 PV と一致しないときは、その旨を
   assert.match(text, /ℹ 集計期間（12\/9〜12\/15）の日別 PV の合計は 40 で、上の期間 PV 35 と一致しない（差 \+5）。.*原因は未確定/);
   assert.equal(dailyGap({ ...pv, pv: 40 }), null, '一致すれば出さない');
   assert.equal(dailyGap({ ...pv, daily: { '2026-12-15': { pv: 1 } } }), null, '日別が欠けていれば比べない');
+});
+
+test('検証エラーが HTTP 400 で返っても、名指しされた項目だけ外して読み直す。status だけ合わないときは sentAt 等を残す', async () => {
+  const { fetchImpl } = mockBuffer({ reject: (q) => q.includes('posts(') && /\bstatus\b/.test(q.split('node {')[1]) &&
+    { ok: false, status: 400, json: async () => ({ errors: [{ message: 'Cannot query field "status" on type "Post".', extensions: { code: 'GRAPHQL_VALIDATION_FAILED' } }] }) } });
+  const { state, result } = await xCollect(fetchImpl);
+  assert.equal(result.x, true);
+  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['status']);
+  assert.match(state.x.last.partial[0].reason, /^段階=status・HTTP 400・GraphQL GRAPHQL_VALIDATION_FAILED・分類 unknown_field・項目 status/);
+  assert.equal(state.x.last.rows[0].url, NODE.externalLink);
+  assert.equal(state.x.last.sent, null);
 });

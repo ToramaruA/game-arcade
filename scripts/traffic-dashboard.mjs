@@ -251,7 +251,7 @@ export function render({ state, games, now }) {
       const m = r.metrics ? Object.keys(METRIC_LABELS).filter((k) => k in r.metrics).map((k) => `${METRIC_LABELS[k]} ${fmt(r.metrics[k])}`).join('／') + (r.metricsAt ? `（${jst(r.metricsAt).slice(5, 11)}時点）` : '') : '取得不可・未更新';
       L.push(`| ${when} | ${r.slug ? title(r.slug) : '（作品 URL なし）'} | ${safePostUrl(r.url) ? `[開く](${safePostUrl(r.url)})` : 'URL 取得不可'} | ${m} |`);
     }
-    if (!x.rows.length) L.push('| — | 送信済みの投稿なし | — | — |');
+    if (!x.rows.length) L.push(`| — | ${x.byStatus && typeof x.byStatus === 'object' ? '送信済みの投稿なし' : '投稿なし'} | — | — |`);
   }
   L.push('', '<details><summary>この表の見方・載せていないもの</summary>', '',
     '- PV＝ページが開かれた回数、訪問＝別のサイトや直接入ってきた回数（Cloudflare Web Analytics。広告ブロックなどで数えられない分がある）。週次コメントと同じ数え方・本番のホストだけ。',

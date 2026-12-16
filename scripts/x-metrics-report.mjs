@@ -44,7 +44,11 @@ export function makeClient(token, fetchImpl = fetch) {
     if (!response.ok) {
       const error = new Error('Buffer API returned HTTP ' + response.status);
       error.http = response.status;
-      if (Array.isArray(result?.errors)) error.info = gqlErrorInfo(result.errors);
+      if (Array.isArray(result?.errors) && result.errors.length) {
+        error.info = gqlErrorInfo(result.errors);
+        // 問い合わせの検証エラーを HTTP 400 で返す GraphQL サーバーもある
+        if (response.status === 400) error.graphql = true;
+      }
       throw error;
     }
     if (result?.errors?.length) {
@@ -218,41 +222,44 @@ export async function fetchPosts(q, channel, fields, status = null) {
 }
 
 // 投稿履歴を、必須の項目（id・text）を優先して読む。
-// 任意の項目（metrics → sentAt 等 → status）の不一致で GraphQL エラーになったら、その項目を外して読み直し、
-// 外した項目は「取得に失敗」として個別に返す（0 にはしない）。HTTP・通信の失敗は読み直さない。
+// 任意の項目（指標・sentAt 等・status）が API と合わずに GraphQL の検証エラーになったら、エラーが名指しした項目だけを外して読み直し、
+// 外した項目は「取得に失敗」として個別に返す（0 にはしない）。名指しがないときだけ、指標 → 任意項目 → status の順に外す（原因は未特定と書く）。
+// レート制限・内部エラー・HTTP・通信の失敗は、項目のせいにせず読み直さない。
+const SCHEMA_MISMATCH = new Set(['unknown_field', 'needs_subselection', 'no_subselection_allowed', 'missing_argument', 'unknown_argument', 'unknown_type']);
+const isSchemaMismatch = (error) => !!error?.graphql && (error.info?.classes || []).some((c) => SCHEMA_MISMATCH.has(c));
 export async function fetchPostHistory(q, channel, fields, status = null) {
-  const tiers = [];
-  if (fields.metrics.length) tiers.push({ part: 'metrics', fields });
-  const noMetrics = { ...fields, metrics: [] };
-  if (fields.scalars.some((f) => f !== 'status')) tiers.push({ part: 'optional_fields', fields: noMetrics });
-  const statusOnly = { ...noMetrics, scalars: fields.scalars.filter((f) => f === 'status') };
-  if (statusOnly.scalars.length) tiers.push({ part: 'status', fields: statusOnly });
-  tiers.push({ part: null, fields: { ...noMetrics, scalars: [] } });
+  let current = { ...fields, scalars: [...fields.scalars], metrics: [...fields.metrics] };
   const failed = [];
-  for (const [i, tier] of tiers.entries()) {
+  const note = (part, error, named) => {
+    const reason = describeBufferError(error, part) + (named ? '' : '（原因の項目は特定できず、順に外した）');
+    const prev = failed.find((f) => f.part === part);
+    if (prev) prev.reason = reason; else failed.push({ part, reason });
+  };
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     try {
-      let result = await step('posts', () => fetchPosts(q, channel, tier.fields, status));
-      let used = tier.fields;
-      // 2段以上外したときは、指標が本当に原因かを1回だけ確かめる（読めた項目＋指標で読み直す）
-      if (failed.length >= 2 && failed[0].part === 'metrics') {
-        const withMetrics = { ...tier.fields, metrics: fields.metrics };
-        try {
-          result = await fetchPosts(q, channel, withMetrics, status);
-          used = withMetrics;
-          failed.shift();
-        } catch (error) {
-          if (!error.graphql) throw Object.assign(error, { stage: error.stage || 'metrics' });
-          failed[0] = { part: 'metrics', reason: describeBufferError(error, 'metrics') };
-        }
-      }
-      return { ...result, fields: used, failed };
+      const result = await step('posts', () => fetchPosts(q, channel, current, status));
+      return { ...result, fields: current, failed };
     } catch (error) {
-      if (!error.graphql || i === tiers.length - 1) { if (error.graphql || !error.stage) error.stage = 'posts'; throw error; }
-      // この段で外す項目と、外す理由（次の段で成功すれば、その項目が原因と分かる）
-      failed.push({ part: tier.part, reason: describeBufferError(error, tier.part) });
+      error.stage = 'posts';
+      if (!isSchemaMismatch(error)) throw error;
+      const names = error.info?.names || [];
+      if (current.metrics.length && names.some((n) => n === 'metrics' || METRIC_FIELDS.includes(n))) {
+        current = { ...current, metrics: [] }; note('metrics', error, true); continue;
+      }
+      const named = current.scalars.filter((f) => names.includes(f));
+      if (named.length) {
+        current = { ...current, scalars: current.scalars.filter((f) => !named.includes(f)) };
+        note(named.includes('status') && named.length === 1 ? 'status' : 'optional_fields', error, true);
+        if (named.includes('status') && named.length > 1) note('status', error, true);
+        continue;
+      }
+      if (current.metrics.length) { current = { ...current, metrics: [] }; note('metrics', error, false); continue; }
+      if (current.scalars.some((f) => f !== 'status')) { current = { ...current, scalars: current.scalars.filter((f) => f === 'status') }; note('optional_fields', error, false); continue; }
+      if (current.scalars.length) { current = { ...current, scalars: [] }; note('status', error, false); continue; }
+      throw error; // id・text だけでも合わない
     }
   }
-  throw new Error('unreachable');
+  throw Object.assign(new Error('Too many retries'), { stage: 'posts' });
 }
 
 // 接続 → チャンネル選択 → スキーマ照会 → 投稿履歴（指標は任意）を順に読む
@@ -396,7 +403,7 @@ export async function run({ token, fetchImpl = fetch, games = [] }) {
   const all = { posts, complete };
   let sent;
   try {
-    sent = await fetchPosts(q, channel, fields, 'sent');
+    sent = await step('posts', () => fetchPosts(q, channel, fields, 'sent'));
   } catch (error) {
     // If the status filter is not supported, fall back to the status field of all posts.
     if (!error.graphql || !fields.scalars.includes('status')) throw error;
