@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>アクセス集計の設定 | Game Arcade</title>
+  <style>
+    body { font: 16px/1.65 system-ui, sans-serif; margin: 0; color: #20262c; background: #f5f6f8; }
+    main { max-width: 32rem; margin: 3rem auto; padding: 1.25rem; }
+    button { font: inherit; display: block; width: 100%; padding: .8rem; margin: .7rem 0; cursor: pointer; border: 1px solid #52616d; border-radius: .5rem; background: white; color: inherit; }
+    button:first-of-type { background: #253d50; color: white; }
+    #status { padding: .8rem; background: white; border-radius: .5rem; }
+  </style>
+  <script type="module" src="../assets/analytics-settings.js"></script>
+</head>
+<body>
+  <main>
+    <h1>アクセス集計の設定</h1>
+    <p>開発・動作確認用のブラウザを、一般のアクセス集計から除外するための設定です。端末・ブラウザごとに登録してください。</p>
+    <p id="status" role="status" aria-live="polite">設定を読み込み中</p>
+    <button id="exclude" type="button">このブラウザを集計から除外</button>
+    <button id="include" type="button">通常の集計に戻す</button>
+    <p>ブラウザのサイトデータを削除すると登録が解除されます。ゲームのセーブデータには影響しません。</p>
+    <a href="/">ゲーム一覧へ戻る</a>
+  </main>
+</body>
+</html>
