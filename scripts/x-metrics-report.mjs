@@ -149,7 +149,7 @@ const unwrap = (type) => { let t = type; while (t?.ofType) t = t.ofType; return 
 const TYPE_REF = 'type { kind name ofType { kind name ofType { kind name ofType { kind name } } } }';
 const isLeaf = (type) => { const t = unwrap(type); return !t?.kind || t.kind === 'SCALAR' || t.kind === 'ENUM'; };
 const needsArgs = (field) => (field.args || []).some((a) => a?.type?.kind === 'NON_NULL' && a.defaultValue == null);
-export async function discoverPostFields(q) {
+export async function discoverPostFields(q, { withMetrics = true } = {}) {
   const fallback = { scalars: ['status', 'dueAt', 'metricsUpdatedAt'], metrics: METRIC_FIELDS, introspected: false };
   let post;
   try {
@@ -163,7 +163,7 @@ export async function discoverPostFields(q) {
   const usable = (name) => names.has(name) && isLeaf(names.get(name).type) && !needsArgs(names.get(name));
   const scalars = SCALAR_FIELDS.filter(usable);
   let metrics = [];
-  const metricsField = names.get('metrics');
+  const metricsField = withMetrics ? names.get('metrics') : null;
   const metricType = metricsField && !needsArgs(metricsField) ? unwrap(metricsField.type) : null;
   if (metricType?.name && metricType.kind !== 'SCALAR' && metricType.kind !== 'ENUM') {
     try {
@@ -222,12 +222,28 @@ export async function fetchPosts(q, channel, fields, status = null) {
 }
 
 // 投稿履歴を、必須の項目（id・text）を優先して読む。
-// 任意の項目（指標・sentAt 等・status）が API と合わずに GraphQL の検証エラーになったら、エラーが名指しした項目だけを外して読み直し、
-// 外した項目は「取得に失敗」として個別に返す（0 にはしない）。名指しがないときだけ、指標 → 任意項目 → status の順に外す（原因は未特定と書く）。
-// レート制限・内部エラー・HTTP・通信の失敗は、項目のせいにせず読み直さない。
+// 任意の項目（指標・sentAt 等・status）が API と合わずに GraphQL エラーになったら、エラーが名指しした項目（メッセージの項目名か、
+// エラーの位置 path の末尾）だけを外して読み直し、外した項目は「取得に失敗」として個別に返す（0 にはしない）。
+// 名指しがないときだけ、指標 → 任意項目 → status の順に外す（原因は未特定と書く）。
+// 通常は検証エラー（項目の不一致）だけを読み直す。lenient のとき（ダッシュボードの履歴取得）は、分類できない GraphQL エラーでも
+// 任意項目を外して読み直し、id・text だけでも履歴を残す。レート制限・内部エラー・認証・HTTP・通信の失敗は、どちらでも読み直さない。
 const SCHEMA_MISMATCH = new Set(['unknown_field', 'needs_subselection', 'no_subselection_allowed', 'missing_argument', 'unknown_argument', 'unknown_type']);
+const TRANSIENT_CLASSES = new Set(['rate_limited', 'internal_message', 'auth_or_permission_message']);
+const TRANSIENT_CODES = new Set(['RATE_LIMITED', 'RATE_LIMIT_EXCEEDED', 'TOO_MANY_REQUESTS', 'INTERNAL_SERVER_ERROR', 'UNAUTHENTICATED', 'UNAUTHORIZED', 'TIMEOUT']);
 const isSchemaMismatch = (error) => !!error?.graphql && (error.info?.classes || []).some((c) => SCHEMA_MISMATCH.has(c));
-export async function fetchPostHistory(q, channel, fields, status = null) {
+const isTransient = (error) => (error.info?.classes || []).some((c) => TRANSIENT_CLASSES.has(c)) || (error.info?.codes || []).some((c) => TRANSIENT_CODES.has(c));
+const retriable = (error, lenient) => !!error?.graphql && (isSchemaMismatch(error) || (lenient && !isTransient(error)));
+// エラーが指す項目名：メッセージ中の既知の名前と、位置（posts.edges.#.node.<項目>…）の node の直後
+export function namedFields(info) {
+  const names = new Set(info?.names || []);
+  for (const p of info?.paths || []) {
+    const parts = String(p).split('.');
+    const i = parts.indexOf('node');
+    if (i >= 0 && parts[i + 1] && parts[i + 1] !== '?' && parts[i + 1] !== '#') names.add(parts[i + 1]);
+  }
+  return [...names];
+}
+export async function fetchPostHistory(q, channel, fields, status = null, { lenient = false } = {}) {
   let current = { ...fields, scalars: [...fields.scalars], metrics: [...fields.metrics] };
   const failed = [];
   const note = (part, error, named) => {
@@ -241,8 +257,8 @@ export async function fetchPostHistory(q, channel, fields, status = null) {
       return { ...result, fields: current, failed };
     } catch (error) {
       error.stage = 'posts';
-      if (!isSchemaMismatch(error)) throw error;
-      const names = error.info?.names || [];
+      if (!retriable(error, lenient)) throw error;
+      const names = namedFields(error.info);
       if (current.metrics.length && names.some((n) => n === 'metrics' || METRIC_FIELDS.includes(n))) {
         current = { ...current, metrics: [] }; note('metrics', error, true); continue;
       }
@@ -262,11 +278,22 @@ export async function fetchPostHistory(q, channel, fields, status = null) {
   throw Object.assign(new Error('Too many retries'), { stage: 'posts' });
 }
 
-// 接続 → チャンネル選択 → スキーマ照会 → 投稿履歴（指標は任意）を順に読む
+// 接続 → チャンネル選択 → スキーマ照会 → 投稿履歴（指標は任意）を順に読む（手動の読み取りレポート用）
 export async function readXHistory(q) {
   const channel = await findXChannel(q);
   const fields = await step('schema', () => discoverPostFields(q));
   const history = await fetchPostHistory(q, channel, fields, null);
+  return { channel, requested: fields, ...history };
+}
+
+// ダッシュボード（毎日）用：公開済みの投稿履歴だけを読む。分析指標（metrics）と metricsUpdatedAt は、
+// スキーマにあっても問い合わせに入れない（オーナー方針 #142：毎日は試さない）。土台は自動投稿と同じ id・text。
+export const HISTORY_EXCLUDED = Object.freeze(['metrics', 'metricsUpdatedAt']);
+export async function readXPostHistory(q) {
+  const channel = await findXChannel(q);
+  const found = await step('schema', () => discoverPostFields(q, { withMetrics: false }));
+  const fields = { ...found, scalars: found.scalars.filter((f) => !HISTORY_EXCLUDED.includes(f)), metrics: [] };
+  const history = await fetchPostHistory(q, channel, fields, null, { lenient: true });
   return { channel, requested: fields, ...history };
 }
 

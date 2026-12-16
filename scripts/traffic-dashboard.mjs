@@ -1,7 +1,8 @@
 // 集客ダッシュボード：Issue #100「[REPORT] アクセスの記録」の本文を、最新の値で上書きする（1日1回）。
 // - PV：Cloudflare Web Analytics（週次レポート scripts/analytics-report.mjs と同じ集計定義・期間・対象ホスト）
-// - X：Buffer の投稿（読み取りのみ。scripts/x-metrics-report.mjs の読み取り処理を使う）
-// 公開 Issue なので、出すのは公開して問題ない値だけ（PV 集計・X 上で誰でも見られる投稿の数値）。
+// - X：Buffer の公開済み投稿の履歴（件数・日時・状態・投稿 URL。読み取りのみ。scripts/x-metrics-report.mjs の読み取り処理を使う）
+//   分析指標（metrics・metricsUpdatedAt）は取得しない（#142 のオーナー方針。毎日は試さない）。
+// 公開 Issue なので、出すのは公開して問題ない値だけ（PV 集計・公開済み投稿の件数・日時・状態・URL）。
 // クリックなどの非公開指標・アカウント情報・鍵・API の応答そのものは、本文にもログにも出さない。
 // 片方の取得に失敗しても、もう片方は更新する。失敗した側は最後に成功した値と日時を残し、0 と区別して表示する。
 // 週次コメント（analytics-report.mjs）は今までどおり。この処理はコメントを増やさない。
@@ -12,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_URL } from './config.js';
 import { REPORT_TITLE, windows, summarize, cf } from './analytics-report.mjs';
-import { makeClient, readXHistory, publicMetricKey, describeBufferError, STAGES } from './x-metrics-report.mjs';
+import { makeClient, readXPostHistory, describeBufferError, STAGES } from './x-metrics-report.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO = 'ToramaruA/game-arcade';
@@ -38,7 +39,6 @@ export const DAILY_QUERY = `query Daily($account: string!, $start: Time!, $end: 
   }
 }`;
 
-export const METRIC_LABELS = { impressions: '表示', likes: 'いいね', reposts: 'リポスト', replies: '返信', quotes: '引用', bookmarks: 'ブックマーク' };
 const X_HOSTS = new Set(['x.com', 't.co', 'twitter.com', 'mobile.twitter.com', 'mobile.x.com']);
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
 const DATE = /^\d{4}-\d\d-\d\d$/;
@@ -109,12 +109,11 @@ export function pvRecord({ cur, prev, win, daily, games }) {
   };
 }
 
-// ---- X（Buffer。公開されている数値だけ） ----
+// ---- X（Buffer。公開済み投稿の履歴だけ。分析指標は持たない） ----
 export function xRecord({ posts, complete, games, now, fields = null, failed = [] }) {
   const titles = new Set(games.map((g) => g.slug));
   // status を読めなかったときは、送信済み・失敗の件数を出さない（0 と区別する）
   const statusKnown = !fields || fields.scalars.includes('status');
-  const metricsFailed = failed.find((f) => f.part === 'metrics') || null;
   const byStatus = {};
   const rows = [];
   for (const p of posts) {
@@ -122,25 +121,12 @@ export function xRecord({ posts, complete, games, now, fields = null, failed = [
     byStatus[status] = (byStatus[status] || 0) + 1;
     if (statusKnown && status !== 'sent') continue;
     const slug = SLUG_IN_URL.exec(String(p.text || ''))?.[1];
-    const metrics = {};
-    let hasMetrics = false;
-    for (const m of Array.isArray(p.metrics) ? p.metrics : []) {
-      const key = publicMetricKey(m);
-      const v = num(typeof m?.value === 'string' && m.value !== '' ? Number(m.value) : m?.value);
-      if (key && v != null && !(key in metrics)) { metrics[key] = v; hasMetrics = true; }
-    }
-    rows.push({
-      at: iso(p.sentAt), due: iso(p.dueAt), slug: slug && titles.has(slug) ? slug : null,
-      url: safePostUrl(p.externalLink), metrics: hasMetrics ? metrics : null, metricsAt: iso(p.metricsUpdatedAt),
-    });
+    rows.push({ at: iso(p.sentAt), due: iso(p.dueAt), slug: slug && titles.has(slug) ? slug : null, url: safePostUrl(p.externalLink) });
   }
   rows.sort((a, b) => String(b.at || b.due || '').localeCompare(String(a.at || a.due || '')));
-  const totals = {};
-  for (const r of rows) for (const [k, v] of Object.entries(r.metrics || {})) totals[k] = (totals[k] || 0) + v;
   return { byStatus: statusKnown ? byStatus : null, sent: statusKnown ? rows.length : null, total: posts.length,
     failed: statusKnown ? Object.entries(byStatus).filter(([s]) => /error|fail/.test(s)).reduce((a, [, n]) => a + n, 0) : null,
-    withMetrics: rows.filter((r) => r.metrics).length, totals, rows: rows.slice(0, X_ROWS), complete: !!complete, checkedAt: now,
-    metricsError: metricsFailed ? metricsFailed.reason : null,
+    rows: rows.slice(0, X_ROWS), complete: !!complete, checkedAt: now,
     partial: failed.map((f) => ({ part: STAGES[f.part] ? f.part : 'unknown', reason: String(f.reason) })) };
 }
 
@@ -238,26 +224,23 @@ export function render({ state, games, now }) {
     } else {
       L.push(`- 投稿：${fmt(x.total)} 件${lower}（状態 status を読めなかったため、送信済み・配信失敗の件数は取得不可。0 ではない）`);
     }
-    const keys = Object.keys(METRIC_LABELS).filter((k) => k in (x.totals || {}));
-    const totalsText = keys.length ? keys.map((k) => `${METRIC_LABELS[k]} ${fmt(x.totals[k])}`).join('、') + `（数値が取れた投稿 ${fmt(x.withMetrics)} 件の合計）`
-      : x.metricsError ? `取得に失敗（${escapeMd(x.metricsError)}）。0 ではない` : '取得できなかった';
-    L.push(`- 公開されている数値（投稿からの累計。上の PV の7日間とは別の数え方）：${totalsText}`);
+    L.push('- 分析指標（表示・いいね・クリック等）：**未取得**（このダッシュボードでは取得しない。0 ではない。Buffer の分析画面で確認する）');
     for (const p of (Array.isArray(x.partial) ? x.partial : []).filter((p) => p.part !== 'metrics')) {
       L.push(`- ⚠ ${escapeMd(STAGES[p.part] || '一部の項目')}を外して読み直した（${escapeMd(p.reason)}）。その項目は「取得不可」と表示`);
     }
-    L.push('', '| 送信日時 | 作品 | 投稿 | 表示・反応（累計） |', '| --- | --- | --- | --- |');
-    for (const r of x.rows) {
-      const when = r.at ? jst(r.at) : r.due ? `${jst(r.due)}（予定時刻）` : '取得不可';
-      const m = r.metrics ? Object.keys(METRIC_LABELS).filter((k) => k in r.metrics).map((k) => `${METRIC_LABELS[k]} ${fmt(r.metrics[k])}`).join('／') + (r.metricsAt ? `（${jst(r.metricsAt).slice(5, 11)}時点）` : '') : '取得不可・未更新';
-      L.push(`| ${when} | ${r.slug ? title(r.slug) : '（作品 URL なし）'} | ${safePostUrl(r.url) ? `[開く](${safePostUrl(r.url)})` : 'URL 取得不可'} | ${m} |`);
+    const sentOnly = !!(x.byStatus && typeof x.byStatus === 'object');
+    L.push('', `### ${sentOnly ? '送信済みの投稿' : '投稿'}（新しい順・最大 ${X_ROWS} 件）`, '', '| 送信日時 | 作品 | 投稿 |', '| --- | --- | --- |');
+    for (const r of Array.isArray(x.rows) ? x.rows : []) {
+      const when = iso(r.at) ? jst(iso(r.at)) : iso(r.due) ? `${jst(iso(r.due))}（予定時刻）` : '取得不可';
+      L.push(`| ${when} | ${r.slug ? title(r.slug) : '（作品 URL なし）'} | ${safePostUrl(r.url) ? `[開く](${safePostUrl(r.url)})` : 'URL 取得不可'} |`);
     }
-    if (!x.rows.length) L.push(`| — | ${x.byStatus && typeof x.byStatus === 'object' ? '送信済みの投稿なし' : '投稿なし'} | — | — |`);
+    if (!x.rows?.length) L.push(`| — | ${sentOnly ? '送信済みの投稿なし' : '投稿なし'} | — |`);
   }
   L.push('', '<details><summary>この表の見方・載せていないもの</summary>', '',
     '- PV＝ページが開かれた回数、訪問＝別のサイトや直接入ってきた回数（Cloudflare Web Analytics。広告ブロックなどで数えられない分がある）。週次コメントと同じ数え方・本番のホストだけ。',
     '- 「取得に失敗」「未集計」は 0 ではない。失敗したときは最後に成功した値を残している。',
-    '- X の表示・いいね等は、X 上で誰でも見られる数値だけ。リンクのクリック数・プロフィール訪問などの非公開の指標は、ここには載せない。',
-    `- 非公開の指標は Buffer にログインして分析画面で確認する：${BUFFER_ANALYTICS_URL}`,
+    '- X は Buffer 経由で送った投稿の履歴（件数・日時・状態・公開 URL）だけ。表示・いいね・クリックなどの分析指標は取得しない（未取得）。',
+    `- 分析指標は Buffer にログインして分析画面で確認する：${BUFFER_ANALYTICS_URL}`,
     '- 自分のアクセスも PV に含まれる。', '', '</details>');
   L.push('', writeState(state), '', '---', '_Generated by [Claude Code](https://claude.ai/code)_');
   return L.join('\n') + '\n';
@@ -293,10 +276,10 @@ export async function collect({ prevState = {}, now, games, host, cfToken, cfAcc
   }
   try {
     const q = makeClient(bufferToken, fetchImpl);
-    const history = await readXHistory(q);
+    const history = await readXPostHistory(q);
     state.x = { ok: true, at: now, last: { ...xRecord({ posts: history.posts, complete: history.complete, games, now, fields: history.fields, failed: history.failed }), at: now } };
     result.x = true;
-    // 投稿履歴は読めたが、一部の項目（指標など）は外して読み直したとき
+    // 投稿履歴は読めたが、一部の任意項目（sentAt・status など）は外して読み直したとき
     result.xPartial = history.failed.map((f) => `${f.part}: ${f.reason}`);
     if (history.requested.schemaError) result.xPartial.push(`schema: ${history.requested.schemaError}`);
   } catch (error) {

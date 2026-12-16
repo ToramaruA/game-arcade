@@ -44,46 +44,45 @@ function mockBuffer({ reject = () => null, postFields = POST_FIELDS } = {}) {
 const xCollect = (fetchImpl) => collect({ now: NOW, games, host: 'h', cfToken: '', cfAccount: '', bufferToken: TOKEN, fetchImpl });
 const noLeak = (text) => { for (const s of [RAW, TOKEN, 'org1', 'ch1', 'p1', '777']) assert.ok(!text.includes(s), s); };
 
-test('指標（metrics）だけ合わないとき：投稿履歴は読み、指標は「取得に失敗」と個別に出す（0 にしない）', async () => {
-  const { fetchImpl, calls } = mockBuffer({ reject: (q) => q.includes('posts(') && q.includes('metrics {') && gqlError(`Cannot query field "value" on type "PostMetric". ${RAW}`) });
+test('X の通常取得で、分類できない GraphQL エラーが任意項目の位置で出ても、その項目だけ外して履歴を残す', async () => {
+  // #141 後の実例：HTTP 200・GraphQL OTHER・unclassified・位置 posts.edges.#.node.<項目>
+  const { fetchImpl, calls } = mockBuffer({ reject: (q) => q.includes('posts(') && /\bsentAt\b/.test(q) && gqlError(`Something went wrong ${RAW}`, 'ACME_OTHER', ['posts', 'edges', 0, 'node', 'sentAt']) });
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, true);
-  assert.equal(state.x.last.sent, 1);
-  assert.deepEqual(state.x.last.rows[0].metrics, null);
-  assert.equal(state.x.last.rows[0].url, NODE.externalLink, '指標以外の項目は読めている');
-  assert.match(result.xPartial[0], /^metrics: 段階=metrics・HTTP 200・GraphQL GRAPHQL_VALIDATION_FAILED・分類 unknown_field・項目 value$/);
-  const text = render({ state, games, now: NOW });
-  assert.match(text, /公開されている数値.*：取得に失敗（段階=metrics・.*）。0 ではない/);
-  assert.match(text, /取得不可・未更新/);
-  assert.doesNotMatch(text, /表示 0|いいね 0/);
-  noLeak(text); noLeak(result.xPartial.join('\n'));
-  assert.equal(calls.filter((q) => q.includes('posts(')).length, 2, '指標を外して1回だけ読み直す');
-  assert.match(state.x.last.rows[0].at, /^2026-12-10/, 'sentAt は外さない');
+  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields']);
+  assert.match(state.x.last.partial[0].reason, /^段階=optional_fields・HTTP 200・GraphQL OTHER・分類 unclassified・位置 posts\.edges\.#\.node\.sentAt$/);
+  assert.equal(state.x.last.sent, 1, 'status は残す');
+  assert.equal(state.x.last.rows[0].url, NODE.externalLink, '名指しされていない項目は残す');
+  assert.equal(calls.filter((q) => q.includes('posts(')).length, 2, '1回だけ読み直す');
+  noLeak(render({ state, games, now: NOW }));
 });
 
-test('任意項目（externalLink 等）も合わないとき：id・text・status だけで読み、件数は出す', async () => {
-  const { fetchImpl } = mockBuffer({ reject: (q) => q.includes('posts(') && /externalLink/.test(q) && gqlError(`Cannot query field "externalLink" on type "Post". ${RAW}`) });
+test('X の通常取得で、位置も名前もない分類不能のエラーが続くときは、id・text だけまで順に外して履歴を残す', async () => {
+  const { fetchImpl, calls } = mockBuffer({ reject: (q) => q.includes('posts(') && /node \{ id text \S/.test(q) && gqlError(`odd ${RAW}`, 'ACME_OTHER') });
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, true);
-  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields'], '名指しされた externalLink だけ外し、指標は読む');
-  assert.equal(state.x.last.sent, 1);
-  assert.equal(state.x.last.withMetrics, 1);
+  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields', 'status']);
+  assert.match(state.x.last.partial[0].reason, /原因の項目は特定できず/);
+  assert.equal(state.x.last.total, 1);
+  assert.equal(state.x.last.sent, null, 'status なしでは送信済みの件数は出さない（0 にしない）');
+  assert.match(calls.filter((q) => q.includes('posts(')).at(-1), /node \{ id text  \}/);
   const text = render({ state, games, now: NOW });
-  assert.match(text, /送信済み：1 件/);
-  assert.match(text, /⚠ 任意項目の取得を外して読み直した（段階=optional\\_fields・.*項目 externalLink\/Post）/);
-  assert.match(text, /表示 120（数値が取れた投稿 1 件の合計）/);
-  assert.match(text, /URL 取得不可/);
+  assert.match(text, /- 投稿：1 件（状態 status を読めなかったため/);
   noLeak(text);
 });
 
-test('指標と任意項目の両方が合わないとき：両方を個別に「取得に失敗」とし、投稿履歴は読む', async () => {
-  const { fetchImpl } = mockBuffer({ reject: (q) => q.includes('posts(') && (/externalLink/.test(q) || q.includes('metrics {')) &&
-    gqlError(/externalLink/.test(q) ? 'Cannot query field "externalLink" on type "Post".' : 'Cannot query field "metrics" on type "Post".') });
+test('任意項目（externalLink 等）が合わないとき：名指しされた項目だけ外し、件数は出す', async () => {
+  const { fetchImpl } = mockBuffer({ reject: (q) => q.includes('posts(') && /externalLink/.test(q) && gqlError(`Cannot query field "externalLink" on type "Post". ${RAW}`) });
   const { state, result } = await xCollect(fetchImpl);
   assert.equal(result.x, true);
-  assert.deepEqual(state.x.last.partial.map((p) => p.part).sort(), ['metrics', 'optional_fields']);
-  assert.match(state.x.last.metricsError, /項目 metrics/, '指標の失敗理由は、指標を名指ししたエラーのもの');
-  assert.match(state.x.last.rows[0].at, /^2026-12-10/, 'externalLink だけ外し、sentAt は読む');
+  assert.deepEqual(state.x.last.partial.map((p) => p.part), ['optional_fields']);
+  assert.equal(state.x.last.sent, 1);
+  const text = render({ state, games, now: NOW });
+  assert.match(text, /送信済み：1 件/);
+  assert.match(text, /⚠ 任意項目の取得を外して読み直した（段階=optional\\_fields・.*項目 externalLink\/Post）/);
+  assert.match(text, /\*\*未取得\*\*/);
+  assert.match(text, /URL 取得不可/);
+  noLeak(text);
 });
 
 test('status も読めないとき：投稿の総数だけ出し、送信済み・失敗の件数は「取得不可」（0 にしない）', async () => {

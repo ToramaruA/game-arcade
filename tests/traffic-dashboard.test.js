@@ -90,12 +90,11 @@ test('両方取れたとき：PV・日別・ゲーム別・流入元・X 投稿�
   assert.match(text, /- その他：2/, '形のおかしい参照元は名前を出さずにまとめる');
   assert.doesNotMatch(text, /javascript:|evil\.com/);
   assert.match(text, /送信済み：2 件／配信失敗：1 件/);
-  assert.match(text, /表示 120、いいね 3（数値が取れた投稿 1 件の合計）/);
-  assert.match(text, /投稿からの累計。上の PV の7日間とは別の数え方/);
-  assert.match(text, /\| 2026-12-10 12:00 JST \| 月下の灯台 \| \[開く\]\(https:\/\/x\.com\/arcade_test\/status\/1234567890\) \| 表示 120／いいね 3/);
-  assert.match(text, /（予定時刻） \| （作品 URL なし） \| URL 取得不可 \| 取得不可・未更新 \|/);
-  // 非公開の指標・鍵・投稿本文・内部 ID は出さない
-  for (const secret of ['777', '888', '0.5', CF, BUF, 'p1', 'org1', 'ch1', 'no url']) assert.ok(!text.includes(secret), secret);
+  assert.match(text, /- 分析指標（表示・いいね・クリック等）：\*\*未取得\*\*（このダッシュボードでは取得しない。0 ではない。/);
+  assert.match(text, /\| 2026-12-10 12:00 JST \| 月下の灯台 \| \[開く\]\(https:\/\/x\.com\/arcade_test\/status\/1234567890\) \|\n/);
+  assert.match(text, /（予定時刻） \| （作品 URL なし） \| URL 取得不可 \|\n/);
+  // 分析指標は、応答に入っていても出さない。鍵・投稿本文・内部 ID も出さない
+  for (const secret of ['120', '777', '888', '0.5', CF, BUF, 'p1', 'org1', 'ch1', 'no url']) assert.ok(!text.includes(secret), secret);
   const st = JSON.stringify(readState(text));
   for (const secret of ['777', '888', CF, BUF, 'org1', 'ch1']) assert.ok(!st.includes(secret), 'state: ' + secret);
 });
@@ -149,11 +148,23 @@ test('同じ日の値があとから変わったら記録する（期間・集�
   assert.deepEqual(mergeDaily({ bad: { pv: 1 } }, {}, NOW).days, {});
 });
 
-test('X の数値が取れない投稿は「取得不可・未更新」、合計に 0 を足さない', async () => {
-  const { state } = await collect({ ...base, fetchImpl: mockFetch({ metrics: [{ type: 'clicks', value: 5 }] }).fetchImpl });
+test('X の通常取得は metrics と metricsUpdatedAt を、スキーマにあっても問い合わせない（#142）', async () => {
+  const { fetchImpl, seen } = mockFetch();
+  const { state } = await collect({ ...base, fetchImpl });
+  const posts = seen.filter((c) => c.body.query?.includes('posts('));
+  assert.equal(posts.length, 1, '読み直しなしの1回');
+  for (const c of posts) assert.doesNotMatch(c.body.query, /metrics/);
+  assert.match(posts[0].body.query, /node \{ id text /, '土台は id・text');
+  assert.equal(seen.filter((c) => c.body.variables?.n).length, 0, '指標の型も調べない');
+  assert.ok(!JSON.stringify(state.x).includes('metric'), '状態にも指標を持たない');
+});
+
+test('前の版の状態に指標が残っていても、本文には出さない', () => {
+  const state = { pv: {}, x: { ok: true, at: NOW, last: { byStatus: { sent: 1 }, sent: 1, failed: 0, totals: { impressions: 120 }, withMetrics: 1, complete: true,
+    rows: [{ at: NOW, slug: 'moonlit-lighthouse', url: null, metrics: { impressions: 120 } }], partial: [{ part: 'metrics', reason: '段階=metrics' }] } } };
   const text = render({ state, games, now: NOW });
-  assert.match(text, /公開されている数値.*：取得できなかった/);
-  assert.doesNotMatch(text, /\b5\b.*クリック/);
+  assert.doesNotMatch(text, /120|段階=metrics/);
+  assert.match(text, /\*\*未取得\*\*/);
 });
 
 test('外部の値の検査：投稿 URL は x.com/twitter.com の status だけ、Markdown は無害化', () => {
