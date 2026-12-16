@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assertReadOnly, classifyMetric, run, analyze, format } from '../scripts/x-metrics-report.mjs';
+import { assertReadOnly, classifyMetric, publicMetricKey, run, analyze, format } from '../scripts/x-metrics-report.mjs';
 
 const TOKEN = 'secret-token-xyz';
 const BASE = 'https://game-arcade-bdt.pages.dev/games/';
@@ -88,6 +88,9 @@ test('送信済み投稿と指標を読み、欠損は 0 にしない・失敗�
   assert.match(text, /汎用クリック.*取得できた（clicks）/);
   assert.match(text, /\| p2 \| unknown-game \|.*\| 取得不可 \| 2026-11-18T00:00:00Z \| 未更新 \| 空（未更新） \|/);
   assert.match(text, /Impressions（impressions） 120/);
+  // 公開ログに非公開指標（クリック）の値を出さない。公開されている数値（いいね）は出す
+  assert.match(text, /Clicks（clicks） （非公開の指標のため値は表示しない）/);
+  assert.match(text, /Likes（likes） 3/);
   assert.doesNotMatch(text.split('\n').find((l) => l.startsWith('| p2')), /\b0\b/);
 });
 
@@ -126,4 +129,15 @@ test('手動実行だけで、読み取り権限だけのワークフロー', ()
   assert.doesNotMatch(yml, /schedule:|push:|pull_request/);
   assert.match(yml, /permissions:\n  contents: read\n\n/);
   assert.doesNotMatch(yml, /write/);
+});
+
+test('公開してよい指標だけを選ぶ（クリック・リーチ・率・汎用エンゲージメントは非公開扱い）', () => {
+  assert.equal(publicMetricKey({ type: 'impressions' }), 'impressions');
+  assert.equal(publicMetricKey({ type: 'likes', name: 'Likes' }), 'likes');
+  assert.equal(publicMetricKey({ type: 'retweets' }), 'reposts');
+  assert.equal(publicMetricKey({ name: 'Replies' }), 'replies');
+  for (const m of [{ type: 'clicks' }, { type: 'link_clicks' }, { type: 'reach' }, { type: 'engagement_rate' }, { type: 'engagements' },
+    { type: 'profile_visits' }, { type: 'url_clicks' }, { type: 'shares' }, { type: 'followers' }, { type: 'unknown' }]) {
+    assert.equal(publicMetricKey(m), null, JSON.stringify(m));
+  }
 });

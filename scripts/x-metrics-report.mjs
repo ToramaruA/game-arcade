@@ -13,7 +13,7 @@ const MAX_PAGES = 20;
 const NA = '取得不可';
 
 // Optional Post fields we ask for when the schema has them (id and text are required).
-const SCALAR_FIELDS = ['status', 'sentAt', 'dueAt', 'createdAt', 'updatedAt', 'metricsUpdatedAt', 'channelId'];
+const SCALAR_FIELDS = ['status', 'sentAt', 'dueAt', 'createdAt', 'updatedAt', 'metricsUpdatedAt', 'channelId', 'externalLink'];
 const METRIC_FIELDS = ['type', 'name', 'value', 'unit'];
 
 export function assertReadOnly(query) {
@@ -126,6 +126,23 @@ export function classifyMetric(metric) {
   return 'other';
 }
 
+// Metrics that X itself shows publicly on every post. Anything else (clicks, reach, rates,
+// profile visits, generic "engagement"...) is private and must not reach public logs or Issues.
+const PRIVATE_METRIC = /click|rate|reach|profile|follow|engagement|share|detail|expand|link|url|visit|conversion/;
+const PUBLIC_METRICS = [
+  ['impressions', /impression|\bviews?\b|view_?count/],
+  ['likes', /like|favou?rite/],
+  ['reposts', /retweet|repost/],
+  ['replies', /repl/],
+  ['quotes', /quote/],
+  ['bookmarks', /bookmark/],
+];
+export function publicMetricKey(metric) {
+  const key = (String(metric?.type || '') + ' ' + String(metric?.name || '')).toLowerCase();
+  if (PRIVATE_METRIC.test(key)) return null;
+  return PUBLIC_METRICS.find(([, re]) => re.test(key))?.[0] || null;
+}
+
 export const CATEGORY_LABELS = {
   impressions: '表示回数（impressions 相当）',
   engagement: '反応（いいね・返信・リポスト等）',
@@ -181,6 +198,8 @@ export function analyze({ sent, all, fields, sentComplete, allComplete, games = 
 const metricText = (m) => {
   const label = m.name || m.type || '?';
   const type = m.type && m.name && m.type !== m.name ? '（' + m.type + '）' : '';
+  // The Actions log and Summary are public: print values only for metrics X shows publicly.
+  if (!publicMetricKey(m)) return label + type + ' ' + (isNumber(m.value) ? '（非公開の指標のため値は表示しない）' : NA);
   const value = isNumber(m.value) ? String(m.value) + (m.unit && m.unit !== 'count' ? ' ' + m.unit : '') : NA;
   return label + type + ' ' + value;
 };
@@ -220,6 +239,7 @@ export function format(report) {
   if (!report.rows.length) lines.push('| — | — | 送信済みの投稿なし | — | — | — | — |');
   lines.push('');
   lines.push('※ 新規投稿・削除・予約・設定変更は一切していない。取得できない値は 0 にせず「' + NA + '」「未更新」と表示している。');
+  lines.push('※ このログは公開されるため、クリックなど X 上で公開されていない指標の値は出さない。Buffer の分析画面（ログイン後）で確認する。');
   return lines.join('\n');
 }
 

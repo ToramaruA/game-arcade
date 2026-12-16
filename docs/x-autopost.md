@@ -51,6 +51,26 @@ GitHub → Actions → **X post metrics via Buffer (read-only)** → Run workflo
 - BufferのAPIは実験的なので、Postの項目はスキーマを調べて、ある項目だけを取得する。調べられないときは公式例の項目（status・dueAt・metricsUpdatedAt・metrics）で取得する。
 - 取得できない値・未更新の値は 0 にせず「取得不可」「未更新」と表示する。
 - 鍵の値・アカウント名は出さない。
+- ログと Summary は公開されるので、クリック・リーチ・率・汎用エンゲージメントなど X 上で公開されていない指標は、種類名だけ出して値は出さない（`publicMetricKey()`）。値は Buffer の分析画面で確認する。
 - APIで取れないときは、無料の Buffer の Insights（分析）画面で投稿ごとの表示・反応を手で確認する。
 
 参考：https://developers.buffer.com/examples/get-posts-with-metrics.html ／ https://support.buffer.com/en-us/articles/what-is-buffers-api-GtIYIQilz5
+
+## 集客ダッシュボード（Issue #100 の本文・毎朝自動）
+`.github/workflows/traffic-dashboard.yml`（毎日 6:47 JST、または main での手動実行）が `scripts/traffic-dashboard.mjs` を動かし、
+Issue #100「[REPORT] アクセスの記録」の**本文**を最新の値で上書きする。#118（ゲーム開発管理）の管理リンクからも開ける。
+
+- 載せるもの：集計期間・最終取得日時、サイト全体の PV／訪問と前の7日との比較、日別 PV（直近14日・UTC の日付）、公開中のゲーム別 PV（`games.json` から自動）、参照元（上位10）、X からの流入 PV、
+  Buffer 経由の X 投稿（送信日時・作品・公開投稿 URL・状態ごとの件数・配信失敗数・X 上で公開されている表示／いいね／リポスト／返信／引用／ブックマークの累計）。
+- 載せないもの：クリック数などの非公開指標・アカウント情報・鍵・API の応答そのもの・投稿本文。非公開指標は Buffer にログインして分析画面で見る。
+- PV は週次コメントと同じ定義（Cloudflare Web Analytics、本番ホストだけ、UTC の日付で直近7日）。X の数値は投稿からの累計で、PV の7日間の値とは別物。X からの流入 PV はクリック数とは別物。
+- 片方の取得に失敗しても、もう片方は更新する。失敗した側は「取得に失敗」と日時・種類を出し、最後に成功した値を残す（0 と区別）。両方失敗したときだけ Actions が失敗になる。
+- 日別 PV があとから変わった日は「前回の取得から値が変わった日」として出す（週次コメントで同じ週の値が食い違った件の調査用）。
+- 週次コメント（月曜の朝・メール通知あり）は今までどおり。日次の処理はコメントを増やさない。同じ concurrency グループなので同時には動かない。
+- 本文の最後の隠しコメント（`traffic-dashboard-state`）は「最後に成功した値」の保存場所。消すと次回から作り直す（過去の日別の比較は消える）。
+- 書き換えるのは、番号100・題名・作成者（github-actions[bot]）・印・open がすべて合う Issue だけ。
+
+確認方法（マージ後）：GitHub → Actions → **Traffic dashboard (daily)** → Run workflow（main）。終わったら Issue #100 を開く。
+ログには「PV: OK／X: OK」と失敗の種類だけが出る。
+
+実 API で未確認の項目：Cloudflare の日別（`date` の次元）、Buffer の `externalLink`（公開投稿 URL）と metrics の種類名。取れないときは「取得できなかった」「URL 取得不可」と出る。
