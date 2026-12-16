@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_URL } from './config.js';
 import { REPORT_TITLE, windows, summarize, cf } from './analytics-report.mjs';
-import { makeClient, findXChannel, discoverPostFields, fetchPosts, publicMetricKey } from './x-metrics-report.mjs';
+import { makeClient, readXHistory, publicMetricKey, describeBufferError, STAGES } from './x-metrics-report.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO = 'ToramaruA/game-arcade';
@@ -110,14 +110,17 @@ export function pvRecord({ cur, prev, win, daily, games }) {
 }
 
 // ---- X（Buffer。公開されている数値だけ） ----
-export function xRecord({ posts, complete, games, now }) {
+export function xRecord({ posts, complete, games, now, fields = null, failed = [] }) {
   const titles = new Set(games.map((g) => g.slug));
+  // status を読めなかったときは、送信済み・失敗の件数を出さない（0 と区別する）
+  const statusKnown = !fields || fields.scalars.includes('status');
+  const metricsFailed = failed.find((f) => f.part === 'metrics') || null;
   const byStatus = {};
   const rows = [];
   for (const p of posts) {
     const status = typeof p.status === 'string' && /^[a-z_]{1,20}$/i.test(p.status) ? p.status.toLowerCase() : 'unknown';
     byStatus[status] = (byStatus[status] || 0) + 1;
-    if (status !== 'sent') continue;
+    if (statusKnown && status !== 'sent') continue;
     const slug = SLUG_IN_URL.exec(String(p.text || ''))?.[1];
     const metrics = {};
     let hasMetrics = false;
@@ -134,8 +137,11 @@ export function xRecord({ posts, complete, games, now }) {
   rows.sort((a, b) => String(b.at || b.due || '').localeCompare(String(a.at || a.due || '')));
   const totals = {};
   for (const r of rows) for (const [k, v] of Object.entries(r.metrics || {})) totals[k] = (totals[k] || 0) + v;
-  return { byStatus, sent: rows.length, failed: Object.entries(byStatus).filter(([s]) => /error|fail/.test(s)).reduce((a, [, n]) => a + n, 0),
-    withMetrics: rows.filter((r) => r.metrics).length, totals, rows: rows.slice(0, X_ROWS), complete: !!complete, checkedAt: now };
+  return { byStatus: statusKnown ? byStatus : null, sent: statusKnown ? rows.length : null, total: posts.length,
+    failed: statusKnown ? Object.entries(byStatus).filter(([s]) => /error|fail/.test(s)).reduce((a, [, n]) => a + n, 0) : null,
+    withMetrics: rows.filter((r) => r.metrics).length, totals, rows: rows.slice(0, X_ROWS), complete: !!complete, checkedAt: now,
+    metricsError: metricsFailed ? metricsFailed.reason : null,
+    partial: failed.map((f) => ({ part: STAGES[f.part] ? f.part : 'unknown', reason: String(f.reason) })) };
 }
 
 // ---- 状態（最後に成功した値）。本文の隠しコメントに base64 の JSON で持つ ----
@@ -159,6 +165,19 @@ export function mergeDaily(prevDays = {}, newDays, today) {
     days[d] = { pv: v.pv, visits: v.visits };
   }
   return { days, changed };
+}
+
+// 集計期間の日別 PV の合計が期間 PV と食い違うか（日別が期間の全日そろっているときだけ比べる）
+export function dailyGap(pv) {
+  if (!pv?.daily || num(pv.pv) == null) return null;
+  const from = String(pv.start).slice(0, 10); const to = String(pv.end).slice(0, 10);
+  let sum = 0; let n = 0;
+  for (let t = Date.parse(from); t <= Date.parse(to); t += DAY) {
+    const v = num(pv.daily[new Date(t).toISOString().slice(0, 10)]?.pv);
+    if (v == null) return null;
+    sum += v; n += 1;
+  }
+  return n && sum !== pv.pv ? { sum, days: n } : null;
 }
 
 // ---- 本文 ----
@@ -189,6 +208,11 @@ export function render({ state, games, now }) {
       const days = Object.keys(pv.daily).filter((d) => DATE.test(d)).sort().slice(-14);
       L.push('| 日（UTC） | PV | 訪問 |', '| --- | --- | --- |');
       for (const d of days) L.push(`| ${d.slice(5).replace('-', '/')} | ${fmt(pv.daily[d].pv)} | ${fmt(pv.daily[d].visits)} |`);
+      const gap = dailyGap(pv);
+      if (gap) {
+        L.push('', `ℹ 集計期間（${md(s)}〜${md(e)}）の日別 PV の合計は ${fmt(gap.sum)} で、上の期間 PV ${fmt(pv.pv)} と一致しない（差 ${gap.sum > pv.pv ? '+' : '−'}${fmt(Math.abs(gap.sum - pv.pv))}）。` +
+          '日別は期間 PV とは別の問い合わせで、Cloudflare の推計・遅れて届くデータなどで値がずれることがある（原因は未確定）。週次の比較には上の期間 PV を使う。');
+      }
     } else L.push('日別の値は取得できなかった（PV 合計とは別の問い合わせ）。');
     L.push('', '### ゲーム別 PV（公開中の作品）', '', '| ゲーム | PV | 前の7日 | 訪問 |', '| --- | --- | --- | --- |');
     for (const g of pv.games) L.push(`| ${title(g.slug)} | ${fmt(g.pv)} | ${fmt(g.prevPv)} | ${fmt(g.visits)} |`);
@@ -206,11 +230,21 @@ export function render({ state, games, now }) {
   const x = state.x?.last;
   L.push('', '## X の投稿（Buffer 経由）', '', section('X の投稿', state.x), '');
   if (x) {
-    const statuses = Object.entries(x.byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${escapeMd(s)} ${n}`).join('、') || 'なし';
-    L.push(`- 送信済み：${fmt(x.sent)} 件${x.complete ? '' : '（件数が多く全件は読めていない。下限）'}／配信失敗：${fmt(x.failed)} 件`);
-    L.push(`- 状態の内訳：${statuses}`);
-    const keys = Object.keys(METRIC_LABELS).filter((k) => k in x.totals);
-    L.push(`- 公開されている数値（投稿からの累計。上の PV の7日間とは別の数え方）：${keys.length ? keys.map((k) => `${METRIC_LABELS[k]} ${fmt(x.totals[k])}`).join('、') + `（数値が取れた投稿 ${x.withMetrics} 件の合計）` : '取得できなかった'}`);
+    const lower = x.complete ? '' : '（件数が多く全件は読めていない。下限）';
+    if (x.byStatus && typeof x.byStatus === 'object') {
+      const statuses = Object.entries(x.byStatus).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${escapeMd(s)} ${fmt(n)}`).join('、') || 'なし';
+      L.push(`- 送信済み：${fmt(x.sent)} 件${lower}／配信失敗：${fmt(x.failed)} 件`);
+      L.push(`- 状態の内訳：${statuses}`);
+    } else {
+      L.push(`- 投稿：${fmt(x.total)} 件${lower}（状態 status を読めなかったため、送信済み・配信失敗の件数は取得不可。0 ではない）`);
+    }
+    const keys = Object.keys(METRIC_LABELS).filter((k) => k in (x.totals || {}));
+    const totalsText = keys.length ? keys.map((k) => `${METRIC_LABELS[k]} ${fmt(x.totals[k])}`).join('、') + `（数値が取れた投稿 ${fmt(x.withMetrics)} 件の合計）`
+      : x.metricsError ? `取得に失敗（${escapeMd(x.metricsError)}）。0 ではない` : '取得できなかった';
+    L.push(`- 公開されている数値（投稿からの累計。上の PV の7日間とは別の数え方）：${totalsText}`);
+    for (const p of (Array.isArray(x.partial) ? x.partial : []).filter((p) => p.part !== 'metrics')) {
+      L.push(`- ⚠ ${escapeMd(STAGES[p.part] || '一部の項目')}を外して読み直した（${escapeMd(p.reason)}）。その項目は「取得不可」と表示`);
+    }
     L.push('', '| 送信日時 | 作品 | 投稿 | 表示・反応（累計） |', '| --- | --- | --- | --- |');
     for (const r of x.rows) {
       const when = r.at ? jst(r.at) : r.due ? `${jst(r.due)}（予定時刻）` : '取得不可';
@@ -259,13 +293,15 @@ export async function collect({ prevState = {}, now, games, host, cfToken, cfAcc
   }
   try {
     const q = makeClient(bufferToken, fetchImpl);
-    const channel = await findXChannel(q);
-    const fields = await discoverPostFields(q);
-    const all = await fetchPosts(q, channel, fields, null);
-    state.x = { ok: true, at: now, last: { ...xRecord({ posts: all.posts, complete: all.complete, games, now }), at: now } };
+    const history = await readXHistory(q);
+    state.x = { ok: true, at: now, last: { ...xRecord({ posts: history.posts, complete: history.complete, games, now, fields: history.fields, failed: history.failed }), at: now } };
     result.x = true;
+    // 投稿履歴は読めたが、一部の項目（指標など）は外して読み直したとき
+    result.xPartial = history.failed.map((f) => `${f.part}: ${f.reason}`);
+    if (history.requested.schemaError) result.xPartial.push(`schema: ${history.requested.schemaError}`);
   } catch (error) {
-    result.errors.x = failureKind(error);
+    // どの段階で失敗したか（段階名・HTTP 状態・許可リストの分類だけ。応答の原文は出さない）
+    result.errors.x = describeBufferError(error);
     state.x = { ok: false, failedAt: now, error: result.errors.x, last: prevState.x?.last || null };
   }
   return { state, result };
@@ -323,6 +359,7 @@ export async function main(env = process.env, argv = process.argv) {
   const { result } = outcome;
   console.log(`PV: ${result.pv ? 'OK' : 'FAILED (' + result.errors.pv + ')'}${result.errors.daily ? ' / daily: FAILED (' + result.errors.daily + ')' : ''}`);
   console.log(`X: ${result.x ? 'OK' : 'FAILED (' + result.errors.x + ')'}`);
+  for (const p of result.xPartial || []) console.log(`X partial: ${p}`);
   if (!dry) console.log(`Updated issue #${REPORT_ISSUE}`);
   for (const [k, v] of Object.entries(result.errors)) console.log(`::warning::${k} の取得に失敗（${v}）。最後に成功した値を残した。`);
   if (!result.pv && !result.x) process.exitCode = 1;
