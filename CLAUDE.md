@@ -8,7 +8,7 @@ AIが企画したゲームを Claude Code が作り、人が遊んで承認（Me
 - 既存ゲームや共通ファイル（`site/index.html`, `scripts/`, `tests/`, `.github/`）は、Issue が求めない限り触らない。
 - 外部の CDN・API・解析タグ・広告・有料サービスを使わない。すべてリポジトリ内のファイルで完結させる。
   - 企画側の ChatGPT が描いた絵（ブランチ `art/<slug>`）は、リポジトリに入れて使ってよい（遊ぶときに外部と通信しないので、この決まりに反しない）。
-  - 例外：Cloudflare Web Analytics。開発者の自己アクセス除外のため、共通の `site/assets/analytics-loader.js` を全作品の HTML から相対パス `../../assets/analytics-loader.js` で1回だけ読み込む（テンプレートに含む）。Cloudflare の直接タグは個別に追加しない。計測は本番のみ。設定・切替手順は `docs/operations.md` を参照。
+  - 例外：Cloudflare Web Analytics。Pages の自動挿入を維持する。自己アクセス除外用に `site/assets/analytics-loader.js` を全作品の head 冒頭から通常の同期 script（module / async / defer 不可）、相対パス `../../assets/analytics-loader.js` で1回だけ読み込む（テンプレートに含む）。直接の計測タグを追加しない。除外登録時のみブラウザのCSPで外部スクリプトを止める。詳細は `docs/operations.md`。
 - テストを消したり緩めたりして合格させない。
 
 ## [GAME] Issue を受けたときの手順

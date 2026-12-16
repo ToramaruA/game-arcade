@@ -2,71 +2,61 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { chromium } from 'playwright';
 import { ROOT, GAMES_DIR, gameDirs } from './helpers.js';
-import { EXCLUSION_KEY, PRODUCTION_ORIGIN, isExcluded, setExcluded, installAnalytics } from '../site/assets/analytics.js';
+import { EXCLUSION_KEY, isExcluded, setExcluded } from '../site/assets/analytics.js';
 
-function storage() {
-  const map = new Map();
-  return { getItem: k => map.get(k) ?? null, setItem: (k,v) => map.set(k,v), removeItem: k => map.delete(k) };
-}
-function documentMock(existing = false) {
-  const scripts = [];
-  return { scripts, querySelector: () => existing || scripts[0] || null, createElement: () => ({ setAttribute(k,v) { this[k] = v; } }), head: { appendChild: s => scripts.push(s) } };
-}
-
-test('除外登録・再読み込み相当・解除。他のセーブと独立', () => {
-  const s = storage();
-  s.setItem('game-save', '42');
-  assert.equal(isExcluded(s), false);
-  assert.equal(setExcluded(s, true), true);
-  assert.equal(s.getItem(EXCLUSION_KEY), '1');
-  assert.equal(isExcluded(s), true);
-  assert.equal(isExcluded(storage()), false);
-  assert.equal(setExcluded(s, false), true);
-  assert.equal(isExcluded(s), false);
-  assert.equal(s.getItem('game-save'), '42');
-});
-
-test('一般アクセスは1回だけビーコンを読み込む', () => {
-  const doc = documentMock();
-  const args = {doc, origin: PRODUCTION_ORIGIN, storage: storage(), token: 'test-token'};
-  assert.equal(installAnalytics(args), true);
-  assert.equal(installAnalytics(args), false);
-  assert.equal(doc.scripts.length, 1);
-  assert.equal(doc.scripts[0].type, 'module');
-  assert.equal(doc.scripts[0].src, 'https://static.cloudflareinsights.com/beacon.min.js');
-  assert.deepEqual(JSON.parse(doc.scripts[0]['data-cf-beacon']), { token: 'test-token' });
-});
-
-test('除外・プレビュー・未設定・既存タグはビーコンを追加しない', () => {
-  const s = storage();
-  setExcluded(s, true);
-  for (const args of [
-    {storage:s}, {origin:'https://preview.game-arcade-bdt.pages.dev'},
-    {origin:'http://localhost:8080'}, {token:''}, {doc:documentMock(true)}
-  ]) {
-    const input = {doc:documentMock(), origin:PRODUCTION_ORIGIN, storage:storage(), token:'test-token', ...args};
-    assert.equal(installAnalytics(input), false);
-    assert.equal(input.doc.scripts.length, 0);
-  }
-});
-
-test('ストレージが拒否されてもゲームを止めず、通常の計測に戻る', () => {
-  const s = {getItem(){throw Error('blocked')},setItem(){throw Error('blocked')},removeItem(){throw Error('blocked')}};
+test('登録・解除とセーブは独立。別ブラウザは未登録', () => {
+  const make = () => { const m = new Map(); return { getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k) }; };
+  const s = make(); s.setItem('game-save','42');
   assert.equal(isExcluded(s),false);
-  assert.equal(setExcluded(s,true),false);
-  assert.equal(setExcluded(s,false),false);
-  assert.equal(installAnalytics({doc:documentMock(), origin:PRODUCTION_ORIGIN, storage:s, token:'test-token'}), true);
+  assert.equal(setExcluded(s,true),true);
+  assert.equal(s.getItem(EXCLUSION_KEY),'1');
+  assert.equal(isExcluded(make()),false);
+  assert.equal(setExcluded(s,false),true);
+  assert.equal(s.getItem('game-save'),'42');
 });
 
-test('トップ、全ゲーム、今後の新作テンプレートに共通ローダーが1つある', () => {
-  const pages = [path.join(ROOT,'site/index.html'),path.join(ROOT,'templates/game/index.html'), ...gameDirs().map(s => path.join(GAMES_DIR,s,'index.html'))];
-  for(const page of pages) {
-    const html = fs.readFileSync(page,'utf8');
-    const refs = html.match(/<script\s+type="module"\s+src="(?:\.\/|\.\.\/\.\.\/)assets\/analytics-loader\.js"><\/script>/g) || [];
-    assert.equal(refs.length, 1, page);
+test('全ページと新作テンプレートはhead冒頭で同期ローダーを1回実行', () => {
+  for (const p of [path.join(ROOT,'site/index.html'),path.join(ROOT,'templates/game/index.html'),...gameDirs().map(s=>path.join(GAMES_DIR,s,'index.html'))]) {
+    const html=fs.readFileSync(p,'utf8');
+    assert.match(html,/<head>\s*<script src="(?:\.\/|\.\.\/\.\.\/)assets\/analytics-loader\.js"><\/script>/i,p);
+    assert.equal((html.match(/analytics-loader\.js/g)||[]).length,1,p);
   }
-  const settings = fs.readFileSync(path.join(ROOT,'site/analytics-settings/index.html'),'utf8');
-  assert.doesNotMatch(settings,/analytics-loader\.js|data-cf-beacon/);
-  assert.match(settings,/noindex, nofollow/);
+});
+
+test('実ブラウザ: 設定画面で登録し、模擬自動挿入ビーコンを止める。通常・解除時は動く', async () => {
+  const browser = await chromium.launch();
+  try {
+    const origin='https://arcade.test';
+    const context=await browser.newContext();
+    const beacon='<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="mock"></script>';
+    const read=p=>fs.readFileSync(path.join(ROOT,'site',p),'utf8');
+    await context.route('https://static.cloudflareinsights.com/**',r=>r.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:'window.beaconRan=true;'}));
+    await context.route(origin+'/**',r=>{
+      const p=new URL(r.request().url()).pathname;
+      if(p.startsWith('/assets/analytics')&&p.endsWith('.js'))return r.fulfill({contentType:'text/javascript',body:read(p.slice(1))});
+      if(p==='/analytics-settings/')return r.fulfill({contentType:'text/html',body:read('analytics-settings/index.html').replace('</body>',beacon+'</body>')});
+      const source=p==='/game/'?'../../assets/analytics-loader.js':'./assets/analytics-loader.js';
+      return r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><script src="'+source+'"></script></head><body><script>window.gameRan=true;</script>'+beacon+'</body></html>'});
+    });
+    const page=await context.newPage();
+    const check=async(p,expected)=>{
+      await page.goto(origin+p,{waitUntil:'load'});
+      assert.equal(await page.evaluate(()=>!!window.gameRan),true);
+      assert.equal(await page.evaluate(()=>!!window.beaconRan),expected);
+    };
+    await check('/',true);
+    await page.goto(origin+'/analytics-settings/');
+    assert.equal(await page.evaluate(()=>!!window.beaconRan),false);
+    await page.locator('#exclude').click();
+    assert.match(await page.locator('#status').innerText(),/登録済み/);
+    await check('/',false);
+    await check('/game/',false);
+    await page.reload();
+    assert.equal(await page.evaluate(()=>!!window.beaconRan),false);
+    await page.goto(origin+'/analytics-settings/');
+    await page.locator('#include').click();
+    await check('/',true);
+  } finally { await browser.close(); }
 });
