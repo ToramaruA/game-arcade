@@ -45,6 +45,7 @@
 | 好みを伝える | `docs/taste.md` の「遊んだ感想の記録」に追記（ChatGPT か Claude に頼む） |
 | 動きを確認する | GitHub の Issues／Pull requests、https://claude.ai/code/routines の実行履歴 |
 | 費用を確認する | https://claude.ai/settings/usage（追加使用量はオフ） |
+| 集客状況を見る（スマホ） | Issue #100「[REPORT] アクセスの記録」の本文＝集客ダッシュボード（毎朝自動更新。#118 からもリンク）。詳しくは `docs/x-autopost.md` の「集客ダッシュボード」 |
 | アクセス数を見る | Cloudflare → Workers & Pages → game-arcade → Metrics（Web Analytics） |
 
 ## 修正の進め方

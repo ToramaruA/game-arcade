@@ -51,6 +51,7 @@ export function renderDashboard({state,items=[],pr=null,review=null,checkedAt,ru
   const records=[...(state.games??[]),...(state.reviews??[]),...fixes];
   lines.push(...(records.length?records.map(x=>'- '+link(x)):['- なし／未確認']));
   lines.push('','## AIの担当','企画・画像：ChatGPT ／ 審査：Clef ／ 制作：Claude Code','（現在の運用構成。モデルの自動切替は未実装）','','## 管理リンク',
+    '- [集客ダッシュボード（PV・X投稿）]('+ROOT+'/issues/100)',
     '- [GitHub Actions 実行履歴]('+ROOT+'/actions)',
     '- [Claude Routines](https://claude.ai/code/routines)',
     '- [新しい修正依頼]('+ROOT+'/issues/new)',
