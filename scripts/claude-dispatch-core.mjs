@@ -3,12 +3,15 @@ export const CLAIM='<!-- claude-dispatch-claim:v1 -->';
 export const RESULT='<!-- claude-dispatch-result:v1 -->';
 export const REPO='ToramaruA/game-arcade';
 export function validNumber(n){return Number.isSafeInteger(n)&&n>0;}
-export function dispatchGate(issue,items,comments){
+import {blockingFixes} from './game-pipeline-core.mjs';
+// strict=true（既定）は従来どおり、ほかの open FIX があれば止める。strict=false は対応済み・別件の FIX では止めない。
+export function dispatchGate(issue,items,comments,{strict=true}={}){
   if(!validNumber(issue?.number)||issue.state!=='open'||issue.pull_request||
      issue.user?.login!=='ToramaruA'||!/^\[(GAME|FIX)\] /.test(issue.title??''))return 'invalid-request';
   if(comments.some(c=>c.user?.login==='github-actions[bot]'&&c.body?.startsWith(CLAIM+'\n')))return 'already-claimed';
   if(issue.title.startsWith('[GAME] ')&&items.some(x=>x.pull_request&&x.title?.startsWith('[GAME] ')))return 'game-pr-already-open';
-  if(items.some(x=>!x.pull_request&&x.number!==issue.number&&x.user?.login==='ToramaruA'&&x.title?.startsWith('[FIX] ')))return 'other-fix-open';
+  if(strict?items.some(x=>!x.pull_request&&x.number!==issue.number&&x.user?.login==='ToramaruA'&&x.title?.startsWith('[FIX] ')):
+     blockingFixes(issue,items).length)return 'other-fix-open';
   return 'eligible';
 }
 export function validateFireUrl(url){

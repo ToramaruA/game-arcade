@@ -1,6 +1,7 @@
 // 本制作の絵の自動依頼（純粋な関数。テストから使う）。
 // オーナーが `[FIX] <ゲーム名>：本制作へ` を開いたとき、対象の [GAME] Issue の「本制作で描く絵」と
 // ブランチ art/<slug> を比べ、足りない絵があれば PR #70 経由で ChatGPT に描画を依頼する（docs/next-game-workflow.md 4.10）。
+import { requestId, fileSetKey } from './game-pipeline-core.mjs';
 export const REPO = 'ToramaruA/game-arcade';
 export const OWNER = 'ToramaruA';
 export const RELAY = '<!-- art-request-relay:v1 -->';
@@ -41,8 +42,10 @@ export function missingArt(plan, paths) {
   return plan.files.filter((f) => !have.has(`art/${plan.slug}/${f}`));
 }
 
+// request_id は中央管理（scripts/game-pipeline-core.mjs の artRequestState）と同じ作り方。attempt は配送の回数（最初は1）。
 export function relayPayload({ fixIssue, gameIssue, slug, missing }) {
-  return { schema_version: 1, source_issue: fixIssue, game_issue: gameIssue, slug, missing };
+  const request_id = requestId('art', ['fix' + fixIssue, 'game' + gameIssue, slug, fileSetKey(missing)]);
+  return { schema_version: 1, request_id, type: 'art', attempt: 1, source_issue: fixIssue, game_issue: gameIssue, slug, missing };
 }
 export const relayBody = (p) => RELAY + '\n' + JSON.stringify(p);
 

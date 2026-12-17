@@ -2,13 +2,20 @@ name: Game arcade orchestration
 
 on:
   workflow_dispatch:
+    inputs:
+      recover:
+        description: '取りこぼしの再配送を実行する（PIPELINE_RECOVERY_MODE=enabled のときだけ有効。それ以外はプレビュー）'
+        required: false
+        default: false
+        type: boolean
   schedule:
-    - cron: '15 21 * * *' # 06:15 JST, daily freshness check
+    - cron: '7,37 * * * *' # 30分ごと：工程の確認と取りこぼしの回収（AI は起動しない。依頼が残っているときだけ PR #70 へ再配送）
   push:
     branches: [main]
     paths:
       - '.github/workflows/game-orchestration.yml'
       - 'scripts/game-orchestrator*.mjs'
+      - 'scripts/game-pipeline*.mjs'
       - 'scripts/clef-game-judge-issue.mjs'
   issue_comment:
     types: [created]
@@ -20,17 +27,45 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
 
 concurrency:
   group: game-orchestration-status
   cancel-in-progress: false
 
 jobs:
-  status:
+  # 取りこぼしの回収。既定はプレビュー。書き込むのは元 Issue の台帳コメントと PR #70 のリレーだけ。
+  recover:
     if: >-
-      github.repository == 'ToramaruA/game-arcade' &&
+      github.repository == 'ToramaruA/game-arcade' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/game-pipeline-recover.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_RECOVERY_MODE: ${{ vars.PIPELINE_RECOVERY_MODE }}
+          RECOVER_INPUT: ${{ inputs.recover }}
+
+  status:
+    needs: recover
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    if: >-
+      !cancelled() && github.repository == 'ToramaruA/game-arcade' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        github.event_name == 'schedule' ||
        github.event_name == 'push' ||
@@ -52,3 +87,4 @@ jobs:
       - run: node scripts/game-orchestrator-status.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIPELINE_RECOVERY_MODE: ${{ vars.PIPELINE_RECOVERY_MODE }}

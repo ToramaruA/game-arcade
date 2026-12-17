@@ -39,5 +39,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CLAUDE_DISPATCH_MODE: ${{ vars.CLAUDE_DISPATCH_MODE }}
+          CLAUDE_DISPATCH_GATE: ${{ vars.CLAUDE_DISPATCH_GATE }}
           CLAUDE_ROUTINE_FIRE_URL: ${{ secrets.CLAUDE_ROUTINE_FIRE_URL }}
           CLAUDE_ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}

@@ -60,7 +60,9 @@ test('PR #70 への依頼は JSON のメタデータだけ。同じ [FIX] の依
   const p = relayPayload({ fixIssue: 140, gameIssue: 128, slug: 'sweets-sumo', missing: ['icon-belts.png'] });
   const b = relayBody(p);
   assert.ok(b.startsWith(RELAY + '\n'));
-  assert.deepEqual(JSON.parse(b.slice(RELAY.length + 1)), { schema_version: 1, source_issue: 140, game_issue: 128, slug: 'sweets-sumo', missing: ['icon-belts.png'] });
+  // 2026-12-17（#144）：中央管理と同じ依頼 ID・種類・配送回数を足した。既存の項目はそのまま
+  assert.deepEqual(JSON.parse(b.slice(RELAY.length + 1)), { schema_version: 1, request_id: 'art:fix140:game128:sweets-sumo:cfe7e6abc6db', type: 'art', attempt: 1,
+    source_issue: 140, game_issue: 128, slug: 'sweets-sumo', missing: ['icon-belts.png'] });
   const bot = { login: 'github-actions[bot]' };
   assert.equal(alreadyRelayed([{ user: bot, body: b }], 140), true);
   assert.equal(alreadyRelayed([{ user: bot, body: b }], 141), false);
