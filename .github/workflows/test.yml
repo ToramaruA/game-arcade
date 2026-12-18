@@ -4,21 +4,30 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 18 * * *' # 03:17 JST: full regression on main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   test:
-    # Pin a stable Ubuntu image for consistent browser libraries.
+    # Keep the required check name and stable browser environment.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium
-      - run: npm test
+      - name: Verify CI scope selection
+        run: node --test scripts/ci/scope.test.mjs
+      - name: Run required tests for the change
+        run: node scripts/ci/run.mjs

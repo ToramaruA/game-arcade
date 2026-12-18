@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startServer } from '../scripts/serve.js';
-import { gameDirs } from './helpers.js';
+import { gameDirsForCI } from './helpers.js';
 
 const VIEWPORTS = {
   pc: { viewport: { width: 1280, height: 800 } },
@@ -43,7 +43,7 @@ test('トップページがエラーなく開ける', async () => {
   assert.deepEqual(errors, []);
 });
 
-for (const slug of gameDirs()) {
+for (const slug of gameDirsForCI()) {
   for (const device of Object.keys(VIEWPORTS)) {
     test(`${slug} (${device}): エラーなく開け、横にはみ出さない`, async () => {
       const { context, page, errors } = await open(`/games/${slug}/`, device);
