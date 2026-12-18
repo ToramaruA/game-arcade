@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>雷さまの洗濯日和</title>
+  <meta name="description" content="雲太鼓を叩いて巨人の洗濯物を雷で一気干し。湯気が出たら次の一打にご用心。">
+  <link rel="canonical" href="https://game-arcade-bdt.pages.dev/games/thunder-laundry/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="雷さまの洗濯日和">
+  <meta property="og:description" content="雲太鼓を叩いて巨人の洗濯物を雷で一気干し。湯気が出たら次の一打にご用心。">
+  <meta property="og:url" content="https://game-arcade-bdt.pages.dev/games/thunder-laundry/">
+  <meta property="og:image" content="https://game-arcade-bdt.pages.dev/games/thunder-laundry/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1f6fd6">
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="image" href="art/bg-mountain.webp">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app" data-screen="title">
+    <canvas id="cv" class="cv" aria-label="物干し綱と雲太鼓"></canvas>
+
+    <!-- 上端：曲名と目標の旗 -->
+    <header class="hud" id="hud">
+      <div class="hud-song"><span id="songName">しましま峠</span><span id="measureNo" class="hud-sub"></span></div>
+      <div class="hud-flags" id="flagCount" aria-live="polite">旗 0 / 36</div>
+      <button id="songBtn" class="chip" type="button" aria-label="曲を選ぶ">曲</button>
+      <button id="optBtn" class="chip" type="button" aria-label="設定">設定</button>
+    </header>
+
+    <!-- 小さく退くタイトル -->
+    <div id="titleBox" class="title-box">
+      <h1 class="logo">雷さまの<br>洗濯日和</h1>
+      <p class="tagline">雲太鼓を叩いて、巨人の洗濯物を雷で一気干し。</p>
+    </div>
+
+    <!-- 練習中の帯 -->
+    <div id="practiceBar" class="practice-bar" hidden>
+      <span id="practiceLabel">練習：第1組</span>
+      <button id="practiceStop" class="chip" type="button">練習をやめる</button>
+    </div>
+
+    <!-- 太鼓（左・右を別々の指で） -->
+    <button id="drumL" class="drum drum-l" type="button" aria-label="左の太鼓（F）"></button>
+    <button id="drumR" class="drum drum-r" type="button" aria-label="右の太鼓（J）"></button>
+
+    <!-- 中断 -->
+    <section id="pause" class="sheet center" hidden aria-label="中断">
+      <div class="card">
+        <h2>ひと休み</h2>
+        <p id="pauseText">第1組から、4拍の合図のあとに続きます。</p>
+        <button id="resumeBtn" class="btn primary" type="button">つづける</button>
+        <button id="pauseQuit" class="btn ghost" type="button">曲の頭からやり直す</button>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="result" class="sheet" hidden aria-label="結果">
+      <div class="card result-card">
+        <p class="result-song" id="resSong">しましま峠</p>
+        <h2 id="resTitle">合格！</h2>
+        <canvas id="resArt" class="res-art" width="300" height="200" aria-label="巨人"></canvas>
+        <dl class="res-stats">
+          <div><dt>旗</dt><dd id="resFlags">0 / 60</dd></div>
+          <div><dt>最大の一撃</dt><dd id="resBest">—</dd></div>
+          <div><dt>失った布</dt><dd id="resLoss">焦げ0枚・飛んだ0枚</dd></div>
+          <div><dt>刺繍</dt><dd id="resMotif">—</dd></div>
+        </dl>
+        <div id="resFailWrap">
+          <p class="res-note" id="resFailNote">旗を逃した組（押すとその組だけ練習）</p>
+          <div id="resFails" class="fails"></div>
+        </div>
+        <div class="res-btns">
+          <button id="nextBtn" class="btn primary" type="button">次の曲へ</button>
+          <button id="againBtn" class="btn" type="button">もう一度</button>
+          <button id="resSongs" class="btn ghost" type="button">曲を選ぶ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 曲を選ぶ -->
+    <section id="songs" class="sheet" hidden aria-label="曲を選ぶ">
+      <div class="card">
+        <h2>曲を選ぶ</h2>
+        <div id="songList" class="song-list"></div>
+        <p class="res-note">試作です。山の2曲だけ遊べます（第2曲も最初から選べます）。</p>
+        <button id="songsClose" class="btn ghost" type="button">とじる</button>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="opts" class="sheet" hidden aria-label="設定">
+      <div class="card">
+        <h2>設定</h2>
+        <label class="opt-row">入力のずれ補正 <output id="offOut">0 ms</output>
+          <input id="offRange" type="range" min="-200" max="200" step="10" value="0" aria-label="入力のずれ補正">
+        </label>
+        <p class="res-note">叩くといつも「遅い」と出るなら＋へ、「早い」なら−へ。</p>
+        <div class="opt-btns">
+          <button id="soundBtn" class="btn" type="button" aria-pressed="true">音：あり</button>
+          <button id="motionBtn" class="btn" type="button" aria-pressed="false">揺れ：あり</button>
+        </div>
+        <p class="res-note">遊び方：綱の洗濯物を、雲太鼓の雷で乾かす。拍で軽く叩くと真上に小さな雷。押したまま次の拍で離すと風下へ3枚、もう1拍こらえると6枚。ためで乾いた布は湯気が出て、次の拍に雷が当たると焦げる。PCは F（左）・J（右）。</p>
+        <button id="optsClose" class="btn ghost" type="button">とじる</button>
+      </div>
+    </section>
+  </div>
+  <footer class="arcade-link"><a href="/">Game Arcade</a></footer>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
