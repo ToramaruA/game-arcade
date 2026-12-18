@@ -1,0 +1,140 @@
+:root {
+  --cobalt: #1f6fd6;
+  --cobalt-d: #0f3f8f;
+  --mikan: #f28a1e;
+  --mikan-d: #c25a0a;
+  --wool: #fff6e6;
+  --ink: #2a2440;
+  --teal: #3cb7a8;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0f3f8f; overflow: hidden; }
+body {
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none; -webkit-user-select: none;
+}
+.app {
+  position: relative; margin: 0 auto; width: 100%; max-width: 520px; height: 100vh; height: 100dvh;
+  overflow: hidden; background: var(--cobalt);
+}
+.cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* 上端 */
+.hud {
+  position: absolute; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + 18px) 10px 6px;
+  display: flex; align-items: center; gap: 8px; pointer-events: none; z-index: 3;
+}
+.hud > * { pointer-events: auto; }
+.hud-song {
+  flex: 1; min-width: 0; color: #fff; font-weight: 800; font-size: 16px; letter-spacing: .04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 0 1 auto; min-width: 0; margin-right: auto; background: rgba(15, 63, 143, .78); padding: 5px 12px; border-radius: 999px;
+}
+.hud-sub { margin-left: 6px; font-size: 12px; font-weight: 700; opacity: .85; }
+.hud-flags {
+  background: var(--wool); color: var(--mikan-d); font-weight: 900; font-size: 14px; padding: 4px 10px; border-radius: 999px;
+  border: 2px dashed var(--mikan); white-space: nowrap; flex: none;
+}
+.chip {
+  font: inherit; font-size: 13px; font-weight: 800; color: var(--cobalt-d); background: rgba(255, 246, 230, .92);
+  border: 2px solid #fff; border-radius: 999px; padding: 6px 10px; cursor: pointer; min-height: 34px; white-space: nowrap; flex: none;
+}
+.app[data-screen="play"] .hud .chip, .app[data-screen="practice"] .hud .chip { opacity: .55; }
+
+/* タイトル（小さく退く） */
+.title-box {
+  position: absolute; left: 0; right: 0; top: 13%; text-align: center; z-index: 2; pointer-events: none;
+  transition: transform .7s cubic-bezier(.5, 0, .3, 1), opacity .7s;
+}
+.logo {
+  margin: 0; font-size: clamp(34px, 11vw, 52px); line-height: 1.05; color: #fff; letter-spacing: .06em;
+  text-shadow: 0 3px 0 var(--mikan-d), 0 6px 0 rgba(15, 63, 143, .6), 0 0 18px rgba(255, 255, 255, .4);
+  -webkit-text-stroke: 1px rgba(194, 90, 10, .5);
+}
+.tagline { display: inline-block; margin: 10px 16px 0; padding: 5px 12px; border-radius: 999px; background: rgba(15, 63, 143, .72); color: #fff; font-weight: 800; font-size: 13px; }
+.app:not([data-screen="title"]) .title-box { transform: translateY(-120%) scale(.5); opacity: 0; }
+
+/* 太鼓のボタン（絵は canvas） */
+.drum {
+  position: absolute; bottom: 0; width: 50%; height: 34%; border: 0; background: transparent; padding: 0; margin: 0;
+  cursor: pointer; z-index: 2; touch-action: none; -webkit-touch-callout: none; outline: none;
+}
+.drum-l { left: 0; }
+.drum-r { right: 0; }
+.drum:focus-visible { outline: 3px dashed #fff; outline-offset: -6px; }
+
+/* 練習 */
+.practice-bar[hidden] { display: none; }
+.practice-bar {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 62px); z-index: 3;
+  display: flex; align-items: center; gap: 8px; background: rgba(15, 63, 143, .85); color: #fff; font-weight: 800; font-size: 13px;
+  padding: 4px 6px 4px 12px; border-radius: 999px; white-space: nowrap;
+}
+
+/* シート */
+.sheet {
+  position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(15, 30, 70, .45); padding: 12px;
+}
+.sheet.center { align-items: center; }
+.sheet[hidden] { display: none; }
+.card {
+  width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; background: var(--wool); border-radius: 22px; padding: 16px 16px 14px;
+  border: 3px dashed var(--mikan); box-shadow: 0 0 0 6px var(--wool), 0 12px 30px rgba(0, 0, 0, .35); margin-bottom: 6px;
+}
+.card h2 { margin: 0 0 8px; font-size: 22px; color: var(--cobalt-d); text-align: center; }
+.btn {
+  font: inherit; font-weight: 900; font-size: 16px; display: block; width: 100%; margin: 8px 0 0; padding: 12px 10px; border-radius: 14px; cursor: pointer;
+  background: #fff; color: var(--cobalt-d); border: 3px solid var(--cobalt); box-shadow: 0 3px 0 var(--cobalt-d);
+}
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cobalt-d); }
+.btn.primary { background: var(--mikan); color: #fff; border-color: var(--mikan-d); box-shadow: 0 3px 0 var(--mikan-d); }
+.btn.ghost { background: transparent; border-color: rgba(31, 111, 214, .4); box-shadow: none; font-size: 14px; padding: 9px; }
+.btn[hidden] { display: none; }
+
+.result-song { margin: 0; text-align: center; font-weight: 800; color: var(--mikan-d); font-size: 13px; }
+.res-art { display: block; margin: 0 auto; width: 210px; height: 140px; }
+.res-stats { margin: 4px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.res-stats div { background: #fff; border-radius: 12px; padding: 6px 8px; border: 2px solid #f6dcb6; }
+.res-stats dt { font-size: 11px; font-weight: 800; color: #8a6a4a; }
+.res-stats dd { margin: 0; font-size: 15px; font-weight: 900; color: var(--ink); }
+.res-note { font-size: 12px; color: #6b5a4a; margin: 8px 0 4px; line-height: 1.5; }
+.fails { display: flex; flex-wrap: wrap; gap: 6px; }
+.fails .chip { font-size: 12px; padding: 4px 9px; min-height: 30px; border-color: var(--mikan); }
+.res-btns { margin-top: 4px; }
+.song-list { display: grid; gap: 6px; }
+.song-item {
+  font: inherit; text-align: left; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; cursor: pointer;
+  background: #fff; border: 2px solid #f6dcb6; color: var(--ink); font-weight: 800; font-size: 15px;
+}
+.song-item small { display: block; font-weight: 700; color: #8a6a4a; font-size: 11px; }
+.song-item .no { width: 30px; height: 30px; border-radius: 50%; background: var(--mikan); color: #fff; display: grid; place-items: center; flex: none; }
+.song-item[disabled] { opacity: .45; cursor: default; }
+.song-item[disabled] .no { background: #b9a993; }
+.opt-row { display: block; font-weight: 800; color: var(--cobalt-d); }
+.opt-row input { width: 100%; margin-top: 6px; }
+.opt-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.arcade-link {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 2px); z-index: 4;
+  font-size: 10px; opacity: .7;
+}
+.arcade-link a { color: #fff; text-decoration: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .title-box { transition: none; }
+}
+
+/* 共有画像（?og=1）：左に表紙の絵、右に実際の演奏画面 */
+body.og { background: #0f3f8f; }
+body.og .app { position: absolute; right: 0; top: 0; margin: 0; width: 440px; max-width: none; height: 630px; }
+body.og .arcade-link, body.og .hud .chip, body.og .title-box { display: none; }
+.og-panel { position: absolute; left: 0; top: 0; width: 760px; height: 630px; overflow: hidden; background: #1f6fd6; }
+.og-panel img { position: absolute; left: 0; top: -150px; width: 760px; height: auto; }
+.og-panel .og-text { position: absolute; left: 28px; bottom: 26px; right: 28px; }
+.og-panel .logo { font-size: 72px; text-align: left; }
+.og-panel p { margin: 10px 0 0; display: inline-block; background: rgba(15, 63, 143, .85); color: #fff; font-weight: 900; font-size: 26px; padding: 8px 18px; border-radius: 999px; }
+.og-panel .og-text { padding: 20px 22px 18px; border-radius: 26px; background: linear-gradient(rgba(15, 63, 143, .0), rgba(15, 63, 143, .82) 35%); }
