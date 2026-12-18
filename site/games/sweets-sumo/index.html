@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>スイーツ相撲：よくばり大一番</title>
+  <meta name="description" content="同じ皿を選んだら全員空腹！ 3回のおやつで体格を決めて、土俵で押し勝とう。">
+  <link rel="canonical" href="https://game-arcade-bdt.pages.dev/games/sweets-sumo/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="スイーツ相撲：よくばり大一番">
+  <meta property="og:description" content="同じ皿を選んだら全員空腹！ 3回のおやつで体格を決めて、土俵で押し勝とう。">
+  <meta property="og:url" content="https://game-arcade-bdt.pages.dev/games/sweets-sumo/">
+  <meta property="og:image" content="https://game-arcade-bdt.pages.dev/games/sweets-sumo/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#5a3524">
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="image" href="art/title-table.webp">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app" data-screen="title">
+
+    <!-- タイトル -->
+    <section id="title" class="screen title" aria-label="タイトル">
+      <h1 class="logo"><span class="logo-main">スイーツ相撲</span><span class="logo-sub">よくばり大一番</span></h1>
+      <img class="title-art" src="art/title-table.webp" alt="木の食卓を囲む4人のおもち力士と6皿のスイーツ" draggable="false">
+      <div class="title-body">
+        <p class="tagline">同じ皿を選んだら全員空腹！<br>3回のおやつで体格を決めて、<span class="nw">土俵で押し勝とう。</span></p>
+        <p class="challenge" id="challenge" hidden></p>
+        <button id="soloBtn" class="btn primary big" type="button">ひとりで遊ぶ</button>
+        <button id="beltsBtn" class="btn belts-btn" type="button">帯コレクション 0/12</button>
+        <p class="soon">みんなで遊ぶ（同じ端末で対戦）：準備中</p>
+        <div class="title-opts">
+          <button id="soundBtn" class="btn small ghost" type="button" aria-pressed="true">音：オン</button>
+          <button id="motionBtn" class="btn small ghost" type="button" aria-pressed="false">揺れ：あり</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 対戦カード -->
+    <section id="cards" class="screen cards" hidden aria-label="対戦カード">
+      <header class="bar">
+        <button id="cardsBack" class="btn small ghost" type="button">← もどる</button>
+        <h2>対戦カード</h2>
+        <span class="bar-gap"></span>
+      </header>
+      <p class="cards-note">3勝先取。食事3回 → 相撲1回で1試合。セットで優勝すると次のカードが開く。条件を満たして1勝すると、そのカードの帯がもらえる。</p>
+      <div id="cardList" class="card-list"></div>
+    </section>
+
+    <!-- 帯コレクション -->
+    <section id="belts" class="screen belts" hidden aria-label="帯コレクション">
+      <header class="bar">
+        <button id="beltsBack" class="btn small ghost" type="button">← もどる</button>
+        <h2>帯コレクション <span id="beltCount">0 / 12</span></h2>
+        <span class="bar-gap"></span>
+      </header>
+      <p class="cards-note">カードごとに1本。取った帯はタップで自分の力士に付けられる（強さは変わらない）。</p>
+      <canvas id="beltPreview" class="belt-preview" width="156" height="168" hidden aria-label="帯を付けた自分の力士"></canvas>
+      <div id="beltGrid" class="belt-grid"></div>
+    </section>
+
+    <!-- 食事 -->
+    <section id="meal" class="screen meal" hidden aria-label="食事">
+      <header class="hud">
+        <div class="hud-round"><span id="roundNo">1</span><small>/3 皿目</small></div>
+        <div class="hud-timer" id="timerWrap"><span id="timer">5</span><small id="timerUnit">秒</small></div>
+        <div class="hud-wins" id="mealWins"></div>
+      </header>
+      <div class="table">
+        <div class="seats top">
+          <div class="seat" data-seat="1"></div>
+          <div class="seat" data-seat="2"></div>
+        </div>
+        <p class="rule-line" id="ruleLine">ほかの人と<strong>同じ皿</strong>を選ぶと、<strong>だれも食べられない</strong></p>
+        <div class="plates" id="plates" role="group" aria-label="6つの皿"></div>
+        <p class="meal-hint" id="mealHint">皿をタップ（時間まで選び直せる）</p>
+        <div class="seats bottom">
+          <div class="seat" data-seat="0"></div>
+          <div class="seat" data-seat="3"></div>
+        </div>
+      </div>
+      <div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
+    </section>
+
+    <!-- 相撲 -->
+    <section id="sumo" class="screen sumo" hidden aria-label="土俵">
+      <header class="hud sumo-hud">
+        <div class="hud-wins" id="sumoWins" aria-label="勝ち数（3勝で優勝）"></div>
+        <div class="hud-clock" id="sumoClock">0</div>
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="一時停止">Ⅱ</button>
+      </header>
+      <div class="ring-wrap" id="ringWrap">
+        <canvas id="ring" class="ring" aria-label="土俵"></canvas>
+        <div class="callout" id="callout" aria-live="polite"></div>
+        <div class="guide" id="guide" hidden>
+          <p class="guide-goal">土俵の外へ押し出せ！<br>最後まで残った人の勝ち</p>
+          <ul>
+            <li><b>左のパッド</b>で動く</li>
+            <li><b>突進</b>：長押しでため（その間は動けず、向きだけ変わる）→ 離して突進。点線が<b style="color:#e2453c">赤</b>なら場外まで飛ぶ</li>
+            <li>相手の<b>色の輪</b>＝ため中。<b>かわす</b>ですり抜けると、<b>金色に光る間だけ「反撃」</b>（ためなしで強い突進）</li>
+            <li>食べた人ほど重い（数字が体格）</li>
+          </ul>
+          <p class="guide-lesson" id="guideLesson"></p>
+          <button id="guideGo" class="btn primary" type="button">はっけよい！</button>
+        </div>
+        <div class="out-log" id="outLog" aria-live="polite"></div>
+        <div class="spectate" id="spectate" hidden>
+          <span>場外！ CPU の決着を待つ</span>
+          <button id="fastBtn" class="btn small" type="button">早送り</button>
+          <button id="skipBtn" class="btn small" type="button">結果まで</button>
+        </div>
+      </div>
+      <div class="controls" id="controls">
+        <div class="pad" id="pad" aria-label="移動パッド">
+          <div class="pad-knob" id="padKnob"></div>
+          <span class="ctl-label">うごく</span>
+        </div>
+        <p class="keys-hint">矢印 / WASD で移動・Space で突進・Shift（または X）でかわす</p>
+        <div class="acts">
+          <button class="dodge" id="dodgeBtn" type="button" aria-label="かわす（パッドの向きへ横っ飛び。突進をすり抜ける）">
+            <span class="dodge-fill" id="dodgeFill"></span>
+            <span class="dodge-txt">かわす</span>
+          </button>
+          <button class="dash" id="dashBtn" type="button" aria-label="突進（長押しでため）">
+            <span class="dash-ring" id="dashRing"></span>
+            <span class="dash-txt">突進</span>
+            <span class="ctl-label">長押しでため</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <div id="resultSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="resultHead">
+      <div class="sheet-card">
+        <h2 id="resultHead" class="result-head">勝ち！</h2>
+        <p id="resultSub" class="result-sub"></p>
+        <canvas id="snapCanvas" class="snap" width="480" height="300" hidden aria-label="最後の押し出しの瞬間"></canvas>
+        <div id="resultTable" class="result-table"></div>
+        <p id="resultKills" class="result-kills"></p>
+        <div id="resultBelt" class="result-belt"></div>
+        <p id="resultUnlock" class="result-unlock" hidden></p>
+        <div class="sheet-actions">
+          <button id="nextBtn" class="btn primary" type="button">次の取組へ</button>
+          <button id="shareBtn" class="btn" type="button" hidden>結果を共有</button>
+          <button id="nextCard" class="btn primary" type="button" hidden>次のカードへ</button>
+          <button id="retrySame" class="btn" type="button" hidden>同じ皿の並び・同じCPUでもう一度</button>
+          <button id="retryNew" class="btn" type="button" hidden>新しい皿の並びでもう一度</button>
+          <button id="toCards" class="btn ghost" type="button">カード選択へ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 帯を獲得 -->
+    <div id="beltSheet" class="sheet belt-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="beltName">
+      <div class="sheet-card small">
+        <div class="belt-burst" id="beltBurst"></div>
+        <canvas id="beltSpin" class="belt-spin" width="200" height="200" aria-hidden="true"></canvas>
+        <h2 id="beltName">帯を獲得！</h2>
+        <p id="beltNote" class="share-note"></p>
+        <div class="sheet-actions"><button id="beltOk" class="btn primary" type="button">やった！</button></div>
+      </div>
+    </div>
+
+    <!-- 一時停止 -->
+    <div id="pauseSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="一時停止">
+      <div class="sheet-card small">
+        <h2>一時停止</h2>
+        <div class="sheet-actions">
+          <button id="resumeBtn" class="btn primary" type="button">続ける</button>
+          <button id="quitBtn" class="btn ghost" type="button">やめてカード選択へ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 共有 -->
+    <div id="shareSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="結果を共有">
+      <div class="sheet-card">
+        <h2>結果を共有</h2>
+        <img id="shareImg" class="share-img" alt="共有する画像（食事3回と最後の押し出し）">
+        <p id="shareText" class="share-text"></p>
+        <p id="shareUrl" class="share-url"></p>
+        <p id="shareNote" class="share-note"></p>
+        <div class="sheet-actions">
+          <button id="shareGo" class="btn primary" type="button">共有する</button>
+          <button id="shareCopy" class="btn" type="button">文とURLをコピー</button>
+          <button id="shareSave" class="btn" type="button">画像を保存</button>
+          <button id="shareClose" class="btn ghost" type="button">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="arcade-link"><a href="/">Game Arcade</a></footer>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
