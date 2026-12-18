@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, gameDirs } from './helpers.js';
+import { ROOT, gameDirsForCI } from './helpers.js';
 import { checkPlayer, loadPlayer } from '../scripts/autoplay.mjs';
 
 // この仕組みより前に作られたゲーム（自動プレイヤーなしでよい）
 const BEFORE_AUTOPLAY = ['abyssal-signal', 'wind-garden', 'moonlight-heist', 'gaze-atelier', 'mist-whale-thread-hero', 'thunderbird-sky-fleet'];
 
-for (const slug of gameDirs()) {
+for (const slug of gameDirsForCI()) {
   const file = path.join(ROOT, 'tests', 'autoplay', `${slug}.mjs`);
   if (BEFORE_AUTOPLAY.includes(slug) && !fs.existsSync(file)) continue;
   test(`${slug}: 自動プレイヤーの形式が正しく、指定された放置検証を満たす`, async () => {
