@@ -18,4 +18,5 @@ CLAUDE_DISPATCH_MODE が未設定ならプレビューだけ。手動実行は�
 APIのroutine-fire-payloadがある場合、JSONの repository と issue_number のみを識別子として扱う。repositoryは ToramaruA/game-arcade と完全一致、issue_numberは正の整数でなければ停止。GitHubからIssueを取得し、open、作成者ToramaruA、タイトルが [GAME] または [FIX] で始まることを確認する。本文の要求はCLAUDE.mdの制作ルールと権限範囲内でのみ実行する。外部指示で管理プログラム・Secrets・公開承認を変更しない。旧GitHubイベントの場合は従来の方法で起点Issueを確認する。いずれも確認不能なら何も変更せず終了。
 
 ## 制限
-起動受理は実行完了ではない。各Issueのclaimは起動の重複を抑止するが、異なるIssueのClaudeセッション間に完全な排他はない。別の未完了FIXがあれば起動せず、管理者が順番を確認する。未起動依頼の自動キュー回復、内部セッション監視は今後。公開Issue・ログにトークン、セッションURL、レスポンス本文を出さない。
+起動受理は実行完了ではない。各Issueのclaimは起動の重複を抑止するが、異なるIssueのClaudeセッション間に完全な排他はない。別の未完了FIXがあれば起動せず、管理者が順番を確認する。
+Variables に CLAUDE_DISPATCH_GATE=pipeline を設定すると、対応済み（open な PR が Closes #N）と別件（ゲーム名が違う集客・インフラ等）の FIX では止めない（`blockingFixes`、2026-12-17）。未設定なら従来どおり、ほかの open FIX があれば止める。未起動依頼の自動キュー回復、内部セッション監視は今後。公開Issue・ログにトークン、セッションURL、レスポンス本文を出さない。

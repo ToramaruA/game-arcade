@@ -26,6 +26,53 @@ export function reviewInfo(issue,comments){
   }
   return {phase,revision,status:'unknown',retry:null};
 }
+export const STATE_MARKER='<!-- pipeline-state:v1 -->';
+const jst=t=>{const d=Date.parse(t??'');if(!Number.isFinite(d))return '不明';const x=new Date(d+9*3600e3);return (x.getUTCMonth()+1)+'/'+x.getUTCDate()+' '+String(x.getUTCHours()).padStart(2,'0')+':'+String(x.getUTCMinutes()).padStart(2,'0')+' JST';};
+const ACTION={redeliver:'再配送の対象',wait:'待機中',exhausted:'再配送の上限に到達（手動対応）',resolve:'完了（解消を記録）',none:'—'};
+const REQ={'waiting-art':'絵が未着','art-ready-no-followup':'絵はあるが本制作の依頼が未着','not-requested':'依頼の記録なし',ready:'絵は揃っている',complete:'完了（成果物を確認）','complete-partial':'完了（一部は代替）',inconsistent:'後続 Issue だけある（絵が未着）','waiting-chatgpt':'判定のあと未処理',resubmitted:'再提出済み',reviewing:'審査中','quota-wait':'無料枠の回復待ち','quota-due':'無料枠の再開時刻を過ぎた',error:'審査エラー',unknown:'証拠不足（不明）'};
+// 工程の表示（スマホ向け）。p は collectSnapshot の結果。本文・秘密は出さない。
+export function renderPipeline({p,checkedAt,runUrl,mode='preview'}){
+  const lines=[MARKER,'## 現在の工程','','**'+safeTitle(p.label)+'**','',
+    '- 担当：'+safeTitle(p.owner),
+    '- 次の処理：'+safeTitle(p.next),
+    '- 最終前進（成果物・記録の最新時刻）：'+(p.lastProgressAt?jst(p.lastProgressAt):'不明'),
+    '- 新しい企画：'+(p.planningAllowed?'始めてよい':'始めない（進行中の作業あり）')];
+  const active=p.requests.filter(r=>r.decision?.action!=='none'||!['complete','complete-partial','resubmitted'].includes(r.status));
+  if(active.length){
+    lines.push('','## 依頼と再配送');
+    for(const r of active){
+      const d=r.decision??{};
+      lines.push('- `'+String(r.id??r.type+':'+r.source).replace(/[`\n]/g,'')+'`（#'+r.source+'）：'+(REQ[r.status]??'不明')+(r.ackOnly?'（ACK のみ）':'')+
+        ' ／ '+(ACTION[d.action]??'—')+(Number.isInteger(d.attempts)?' ／ 配送 '+d.attempts+' 回':'')+(d.nextAt?' ／ 次回 '+jst(d.nextAt):'')+
+        (r.reason?' ／ 理由：'+safeTitle(r.reason):''));
+    }
+    lines.push('（自動の再配送：'+(mode==='live'?'有効':'プレビューのみ。PIPELINE_RECOVERY_MODE=enabled で有効')+'）');
+  }
+  if(p.evidence.length){lines.push('','## 確認できた証拠');lines.push(...p.evidence.map(e=>'- '+safeTitle(e)));}
+  lines.push('','## 手動対応が必要なこと');
+  const manual=[...p.manual,...p.requests.filter(r=>r.decision?.action==='exhausted'||r.decision?.exhausted).map(r=>'#'+r.source+'：再配送の上限に達した。ChatGPT のタスク履歴を確認し、必要なら同じ依頼を手で頼む'),
+    ...(p.errors?.length?['取得できなかった情報があります（'+p.errors.length+'件）。この表示は不完全です']:[])];
+  lines.push(...(manual.length?manual.map(m=>'- '+safeTitle(m)):['- なし']));
+  const fixes=p.fixes??[];
+  if(fixes.length){
+    const kind={handled:'対応済み・マージ待ち',unrelated:'新作と別件',production:'本制作',fix:'試作の修正'};
+    lines.push('','## 修正依頼の仕分け');
+    lines.push(...fixes.map(f=>'- [#'+f.number+']('+ROOT+'/issues/'+f.number+') '+(kind[f.kind]??'不明')+(f.handledBy?'（PR #'+f.handledBy+'）':'')+'：'+safeTitle(f.title)));
+  }
+  const state={schema_version:1,stage:p.stage,planning_allowed:p.planningAllowed,last_progress_at:p.lastProgressAt,checked_at:checkedAt,
+    requests:p.requests.map(r=>({id:r.id??null,type:r.type,source:r.source,status:r.status,action:r.decision?.action??'none',next_at:r.decision?.nextAt??null}))};
+  lines.push('','## 管理リンク',
+    '- [集客ダッシュボード（PV・X投稿）]('+ROOT+'/issues/100)',
+    '- [GitHub Actions 実行履歴]('+ROOT+'/actions)',
+    '- [Claude Routines](https://claude.ai/code/routines)',
+    '- [新しい修正依頼]('+ROOT+'/issues/new)',
+    '- [運用ガイド]('+ROOT+'/blob/main/docs/game-orchestration.md)',
+    '- [この表示の更新ログ]('+runUrl+')','',
+    '自動確認：'+jst(checkedAt)+'（工程が進んだ時刻ではありません）',
+    'GitHub 上の記録から自動更新する表示です。AI 内部の稼働・停止は直接見ていません（開始・終了の記録、成果物、経過時間で区別）。公開 Issue のため秘密情報を書かないでください。','',
+    STATE_MARKER,'<details><summary>機械用の状態</summary>','','```json',JSON.stringify(state),'```','</details>');
+  return lines.join('\n')+'\n';
+}
 export function renderDashboard({state,items=[],pr=null,review=null,checkedAt,runUrl}){
   const lines=[MARKER,'## 現在の開発状況',''];
   const fixes=items.filter(x=>!x.pull_request&&x.user?.login===OWNER&&x.title?.startsWith('[FIX] '));

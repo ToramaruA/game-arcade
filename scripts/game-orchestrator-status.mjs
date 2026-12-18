@@ -1,6 +1,7 @@
 import fs from 'node:fs';
-import {classifyOpen,listOpen} from './game-orchestrator-core.mjs';
-import {renderDashboard,reviewInfo,publishDashboard} from './game-orchestrator-dashboard.mjs';
+import {listOpen} from './game-orchestrator-core.mjs';
+import {renderDashboard,renderPipeline,publishDashboard} from './game-orchestrator-dashboard.mjs';
+import {collectSnapshot} from './game-pipeline-snapshot.mjs';
 const repo=process.env.GITHUB_REPOSITORY;
 const summary=process.env.GITHUB_STEP_SUMMARY;
 const token=process.env.GITHUB_TOKEN;
@@ -16,28 +17,13 @@ const runId=process.env.GITHUB_RUN_ID;
 if(!/^\d+$/.test(runId??''))throw Error('Invalid run ID');
 const runUrl='https://github.com/'+repo+'/actions/runs/'+runId;
 let body;
+// 工程の判定（読み取りのみ）。取れない情報は unknown として表示し、進行中と断定しない。
+const apiStatus=async(path,options)=>{try{return await api(path,options);}catch(e){const m=/HTTP (\d+)/.exec(e.message);if(m)e.status=Number(m[1]);throw e;}};
 try{
   const items=await listOpen({repo,token});
-  const state=classifyOpen(items);
-  let pr=null,review=null;
-  if(state.stage==='game-pr-open'){
-    const item=state.games.find(x=>x.pull_request);
-    pr=await api('/pulls/'+item.number);
-  }
-  if(state.stage==='clef-review-open'){
-    const issue=state.reviews[0];
-    const comments=[];
-    for(let page=1;page<=100;page++){
-      const batch=await api('/issues/'+issue.number+'/comments?per_page=100&page='+page);
-      if(!Array.isArray(batch))throw Error('Invalid comment list');
-      comments.push(...batch);
-      if(batch.length<100)break;
-      if(page===100)throw Error('Comment count safety bound');
-    }
-    review=reviewInfo(issue,comments);
-  }
-  body=renderDashboard({state,items,pr,review,checkedAt,runUrl});
-  if(state.stage==='conflict')process.exitCode=1;
+  const p=await collectSnapshot({api:apiStatus,items});
+  body=renderPipeline({p,checkedAt,runUrl,mode:process.env.PIPELINE_RECOVERY_MODE==='enabled'?'live':'preview'});
+  if(p.stage==='conflict')process.exitCode=1;
 }catch{
   body=renderDashboard({state:{stage:'unavailable'},checkedAt,runUrl});
   console.error('Unable to verify orchestration status');

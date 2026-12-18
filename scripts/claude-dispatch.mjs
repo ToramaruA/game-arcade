@@ -30,7 +30,8 @@ async function main(){
   const issue=await api('/issues/'+number);
   const items=await listOpen({repo,token});
   const comments=await getComments(number);
-  const gate=dispatchGate(issue,items,comments);
+  const strict=process.env.CLAUDE_DISPATCH_GATE!=='pipeline';
+  const gate=dispatchGate(issue,items,comments,{strict});
   report('Issue #'+number+' — '+mode+' — '+gate);
   if(gate!=='eligible'||mode!=='live')return;
   // Never claim if configuration is missing. Never auto-retry an ambiguous dispatch.
@@ -38,7 +39,7 @@ async function main(){
   const routineToken=process.env.CLAUDE_ROUTINE_TOKEN;
   if(!routineToken)throw Error('Missing routine token');
   const current=await api('/issues/'+number);
-  if(dispatchGate(current,await listOpen({repo,token}),await getComments(number))!=='eligible'||
+  if(dispatchGate(current,await listOpen({repo,token}),await getComments(number),{strict})!=='eligible'||
      current.title!==issue.title||current.body!==issue.body){report('Request changed; not dispatched.');return;}
   const claim=await api('/issues/'+number+'/comments',{method:'POST',body:JSON.stringify({body:CLAIM+'\nGitHub Actionsが制作依頼を受理。起動結果が不明な場合は自動再送しません。'})});
   if(claim.user?.login!=='github-actions[bot]'||!validNumber(claim.id))throw Error('Unverified claim');
