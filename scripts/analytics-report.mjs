@@ -93,11 +93,13 @@ export function format({ cur, prev, win, games, reason, now = new Date(), mentio
   return lines.join('\n');
 }
 
-async function cf(token, account, w) {
-  const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+// 日次ダッシュボード（scripts/traffic-dashboard.mjs）からも同じ集計定義で使う
+export async function cf(token, account, w, { query = QUERY, fetchImpl = fetch } = {}) {
+  const res = await fetchImpl('https://api.cloudflare.com/client/v4/graphql', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: QUERY, variables: { account, start: w.start.toISOString(), end: w.end.toISOString() } }),
+    body: JSON.stringify({ query, variables: { account, start: w.start.toISOString(), end: w.end.toISOString() } }),
+    signal: AbortSignal.timeout(30000),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body || body.errors?.length) {

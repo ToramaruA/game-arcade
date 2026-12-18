@@ -41,6 +41,7 @@ test('dashboard distinguishes draft and ready PR, and unknown state',()=>{
   assert.match(renderDashboard({...context,state,pr:{draft:false}}),/公開判断段階/);
   assert.match(renderDashboard({...context,state:{stage:'unavailable'}}),/状態取得に失敗/);
   assert.match(renderDashboard({...context,state,pr:{draft:true},items:[{...game,title:'[FIX] test'}]}),/修正依頼が未完了/);
+  assert.match(renderDashboard({...context,state:{stage:'idle'}}),/\[集客ダッシュボード（PV・X投稿）\]\(https:\/\/github\.com\/ToramaruA\/game-arcade\/issues\/100\)/);
 });
 test('only bot results with matching design revision are displayed',()=>{
   const req={body:JSON.stringify({phase:'design',revision:2})};

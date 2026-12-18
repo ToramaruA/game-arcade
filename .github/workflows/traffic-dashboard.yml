@@ -1,0 +1,36 @@
+name: Traffic dashboard (daily)
+
+# 集客ダッシュボード：Issue #100「[REPORT] アクセスの記録」の本文を最新の値で上書きする。
+# 毎朝 6:47（日本時間）に1回。週次コメント（月曜 8:23、analytics-report.yml）とは時刻と concurrency で重ならない。
+# 本文を書き換えるだけで、コメントは増やさない（通知は週次コメントのまま）。
+# 手動実行は main のときだけ動く。
+on:
+  schedule:
+    - cron: '47 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: access-report
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'ToramaruA/game-arcade' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update the traffic dashboard (issue #100 body)
+        env:
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/traffic-dashboard.mjs

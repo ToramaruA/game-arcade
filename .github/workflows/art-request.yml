@@ -1,0 +1,33 @@
+name: Production art request
+# `[FIX] <ゲーム名>：本制作へ` が開かれたら、本制作の絵が足りているか調べ、足りなければ PR #70 経由で ChatGPT に描画を依頼する。
+# docs/next-game-workflow.md 4.10。絵を描くのも、絵が入ったあとに本制作を始める Issue を作るのも ChatGPT。
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: art-request-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  request:
+    if: >-
+      github.repository == 'ToramaruA/game-arcade' &&
+      github.event.issue.user.login == 'ToramaruA' &&
+      startsWith(github.event.issue.title, '[FIX] ') &&
+      contains(github.event.issue.title, '本制作へ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/art-request.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
