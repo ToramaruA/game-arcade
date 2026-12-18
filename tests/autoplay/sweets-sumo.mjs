@@ -4,7 +4,7 @@
 // 相撲は時間で進むアクションなので、標準の形（MCTS）ではなく、このゲーム用に書いた戦法で比べる。
 import {
   CARDS, TUNE, PERSONAS, createSet, startMatch, commitRound, stepSumo, finishMatch, mealWeights,
-  makeRng, rngNext, angDiff, cardByNo,
+  makeRng, rngNext, angDiff, cardByNo, beltEarned,
 } from '../../site/games/sweets-sumo/logic.js';
 
 export const stages = CARDS.map((c) => ({ id: c.no, name: `${c.no} ${c.name}` }));
@@ -178,7 +178,8 @@ export function play(stage, strategy, seed) {
     myS += r.S[0]; maxS += Math.max(...r.S);
     matches++;
   }
-  return { win: set.winner === 0, moves: moves / Math.max(1, matches), note: `${matches}試合` };
+  const belt = beltEarned(set);
+  return { win: set.winner === 0, belt, moves: moves / Math.max(1, matches), note: `${matches}試合${belt ? '・帯' : ''}` };
 }
 
 // 調査用：1試合ごとの勝者と体格（node tests/autoplay/sweets-sumo.mjs で表を出す）

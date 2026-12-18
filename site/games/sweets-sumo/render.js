@@ -1,7 +1,7 @@
 // 絵：企画側の絵の素材（おもち力士の真上の姿・スイーツ・木目）と、Canvas で描く土俵・食卓のおもち。
-import { COLORS, SWEETS, TUNE } from './logic.js';
+import { COLORS, SWEETS, TUNE, BASIC_MENU } from './logic.js';
 
-export const art = { top: null, tops: [], sweets: [], maple: null, ready: false };
+export const art = { top: null, tops: [], sweets: {}, belts: [], maple: null, ready: false };
 
 function load(src) {
   return new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
@@ -30,11 +30,14 @@ function tint(img, hex) {
 }
 
 export async function loadArt() {
-  const [top, maple, ...sw] = await Promise.all([
+  const [top, maple, ...rest] = await Promise.all([
     load('art/char-mochi-top.webp'), load('art/bg-maple.webp'),
-    ...SWEETS.slice(1).map((s) => load(`art/sweet-${s.id}.webp`)),
+    ...SWEETS.map((s) => load(`art/sweet-${s.id}.webp`)),
+    ...Array.from({ length: 12 }, (_, i) => load(`art/belt-${String(i + 1).padStart(2, '0')}.webp`)),
   ]);
-  art.top = top; art.maple = maple; art.sweets = [null, ...sw];
+  art.top = top; art.maple = maple;
+  SWEETS.forEach((s, i) => { art.sweets[s.id] = rest[i]; });
+  art.belts = [null, ...rest.slice(SWEETS.length)];
   if (top) art.tops = COLORS.map((c) => tint(top, c.hex));
   art.ready = true;
   return art;
@@ -51,7 +54,7 @@ export function shapePath(g, shape, x, y, s) {
 export const SHAPE_CHAR = { circle: '●', triangle: '▲', square: '■', diamond: '◆' };
 
 // ---- 食卓のおもち（正面）。S が増えるほど丸く大きい ----
-export function drawMochiFront(g, w, h, { color, S = 0, mood = 'idle', bounce = 0 }) {
+export function drawMochiFront(g, w, h, { color, S = 0, mood = 'idle', bounce = 0, belt = null }) {
   g.clearRect(0, 0, w, h);
   const m = 1 + TUNE.massPerS * S;
   const base = Math.min(w, h) * 0.26;
@@ -79,6 +82,11 @@ export function drawMochiFront(g, w, h, { color, S = 0, mood = 'idle', bounce = 
   g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(cx - rx, cy + ry * 0.40, rx * 2, ry * 0.07);
   g.fillStyle = color; g.fillRect(cx - rx * 0.2, cy + ry * 0.55, rx * 0.4, ry * 0.5);
   g.restore();
+  // 帯コレクションの帯を付けている：まわしの前に帯の飾りを重ねる
+  if (belt) {
+    const bw = rx * 0.62; const bh = bw * (belt.height / belt.width);
+    g.drawImage(belt, cx - bw / 2, cy + ry * 0.72 - bh * 0.5, bw, bh);
+  }
   // 顔
   const ey = cy - ry * 0.12; const ex = rx * 0.3;
   g.fillStyle = '#3a2418'; g.strokeStyle = '#3a2418'; g.lineWidth = Math.max(1.6, rx * 0.06); g.lineCap = 'round';
@@ -100,7 +108,7 @@ export function drawMochiFront(g, w, h, { color, S = 0, mood = 'idle', bounce = 
 
 // ---- 土俵（真上から） ----
 // view: { scale, cx, cy }（世界座標 → 画面）
-export function drawArena(g, W, H, R, t, { pulse = 0 } = {}) {
+export function drawArena(g, W, H, R, t, { pulse = 0, cup = null, menu = null } = {}) {
   // 木の卓（素材）
   if (art.maple) {
     const k = Math.max(W / art.maple.width, H / art.maple.height);
@@ -109,7 +117,8 @@ export function drawArena(g, W, H, R, t, { pulse = 0 } = {}) {
   g.fillStyle = 'rgba(70,35,15,.18)'; g.fillRect(0, 0, W, H);
   const s = Math.min(W, H) / 2 / 236; const cx = W / 2; const cy = H / 2;
   // 飾りのスイーツ（土俵の外の四隅）
-  const deco = [[6, -1, -1], [4, 1, -1], [3, -1, 1], [2, 1, 1]];
+  const m = menu || BASIC_MENU;
+  const deco = [[m[6], -1, -1], [m[4], 1, -1], [m[3], -1, 1], [m[2], 1, 1]];
   for (const [id, sx, sy] of deco) {
     const im = art.sweets[id]; if (!im) continue;
     const size = 62 * s; const k = size / Math.max(im.width, im.height);
@@ -128,7 +137,8 @@ export function drawArena(g, W, H, R, t, { pulse = 0 } = {}) {
   }
   // 土俵の面（カスタード色）
   const face = g.createRadialGradient(cx - Rs * 0.2, cy - Rs * 0.25, 2, cx, cy, Math.max(4, Rs));
-  face.addColorStop(0, '#fff1cf'); face.addColorStop(1, '#f3d293');
+  const fc = cup?.face || ['#fff1cf', '#f3d293']; // 大会ごとに土俵の面の色が変わる（見た目だけ。物理は同じ）
+  face.addColorStop(0, fc[0]); face.addColorStop(1, fc[1]);
   g.fillStyle = face; g.beginPath(); g.arc(cx, cy, Math.max(0, Rs), 0, Math.PI * 2); g.fill();
   // 仕切り線
   if (Rs > 40 * s) {
@@ -192,6 +202,8 @@ export function drawBody(g, v, b, fx = {}) {
     g.fillStyle = '#f8e8d2'; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
     g.strokeStyle = col.hex; g.lineWidth = r * 0.25; g.beginPath(); g.arc(0, 0, r * 0.85, 0.2, Math.PI - 0.2); g.stroke();
   }
+  // 帯コレクションの帯を付けている：背中の結び目に小さく
+  if (fx.belt) { const bw = r * 0.62; const bh = bw * (fx.belt.height / fx.belt.width); g.drawImage(fx.belt, -bw / 2, r * 0.62 - bh / 2, bw, bh); }
   // 形の印（背中側）
   shapePath(g, col.shape, 0, r * 0.38, r * 0.2);
   g.fillStyle = col.hex; g.fill(); g.lineWidth = Math.max(1.5, r * 0.07); g.strokeStyle = '#fff'; g.stroke();
@@ -206,13 +218,13 @@ export function drawBody(g, v, b, fx = {}) {
 }
 
 // 最後の押し出しの静止画（結果・共有）
-export function drawSnapshot(g, W, H, snap, R, { label = '' } = {}) {
+export function drawSnapshot(g, W, H, snap, R, { label = '', cup = null } = {}) {
   g.save();
   g.clearRect(0, 0, W, H);
   const size = Math.max(W, H);
   const off = document.createElement('canvas'); off.width = size; off.height = size;
   const og = off.getContext('2d');
-  const v = drawArena(og, size, size, R, 0);
+  const v = drawArena(og, size, size, R, 0, { cup });
   for (const b of snap) drawBody(og, v, b, { me: true });
   g.drawImage(off, (W - size) / 2, (H - size) / 2);
   if (label) {

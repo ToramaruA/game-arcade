@@ -34,16 +34,17 @@ export const makeRng = (seed) => ({ s: (seed >>> 0) ^ 0x9E3779B9 });
 const hashSeed = (...xs) => xs.reduce((h, x) => Math.imul(h ^ (x | 0), 2654435761) >>> 0, 2166136261);
 
 // ---- 菓子・人・カード ----
-// 量と菓子は固定の組（+6 はいつもチョコケーキ）。皿の位置は毎回入れ替わる。
+// 菓子12種（品名ごとの能力はない。量 +1〜+6 は盛りの大きさと数字で見せる）
 export const SWEETS = [
-  null,
-  { id: 'donut', name: 'リングドーナツ' },
-  { id: 'parfait', name: '苺パフェ' },
-  { id: 'pudding', name: 'カスタードプリン' },
-  { id: 'choux', name: 'シュークリーム' },
-  { id: 'shortcake', name: '苺ショート' },
-  { id: 'chococake', name: 'チョコケーキ' },
+  { id: 'shortcake', name: '苺ショート' }, { id: 'chococake', name: 'チョコケーキ' }, { id: 'matcharoll', name: '抹茶ロール' },
+  { id: 'fruittart', name: 'フルーツタルト' }, { id: 'pudding', name: 'カスタードプリン' }, { id: 'milkpudding', name: 'ミルクプリン' },
+  { id: 'parfait', name: '苺パフェ' }, { id: 'chocoparfait', name: 'チョコパフェ' }, { id: 'donut', name: 'リングドーナツ' },
+  { id: 'chocodonut', name: 'チョコドーナツ' }, { id: 'choux', name: 'シュークリーム' }, { id: 'macaron', name: 'マカロン' },
 ];
+export const sweetById = (id) => SWEETS.find((x) => x.id === id) || SWEETS[0];
+// 第1大会（カード1〜3）は、量と菓子をいつも同じ組にする（+6 はいつもチョコケーキ。覚えやすく）。
+// 第2大会から、毎回12種のうち6種が並び、どれが何皿分かは毎回変わる（数字と盛りで読む）。
+export const BASIC_MENU = [null, 'donut', 'parfait', 'pudding', 'choux', 'shortcake', 'chococake'];
 
 export const COLORS = [
   { id: 'blue', name: '青', hex: '#2f7de1', shape: 'circle' },
@@ -52,11 +53,14 @@ export const COLORS = [
   { id: 'green', name: '緑', hex: '#33a852', shape: 'diamond' },
 ];
 
-// CPU の性格。食事の好み（b：量ごとの上乗せ）と相撲の攻め方
+// CPU の性格（能力値は同じで、食事の好み b と相撲の攻め方だけ違う）
 export const PERSONAS = {
-  G: { id: 'G', name: 'ケーキ好き', fav: 6, bias: { 5: 0.8, 6: 0.8 }, sumo: 'charge' },
-  P: { id: 'P', name: 'プリン堅実', fav: 3, bias: { 3: 0.8, 4: 0.8 }, sumo: 'jab' },
-  D: { id: 'D', name: 'ドーナツ職人', fav: 1, bias: { 1: 0.8, 2: 0.8 }, sumo: 'flank' },
+  G: { id: 'G', name: 'ケーキ好き', bias: { 5: 0.8, 6: 0.8 }, sumo: 'charge', how: '大皿に寄る・正面へ大きくためる' },
+  P: { id: 'P', name: 'プリン堅実', bias: { 3: 0.8, 4: 0.8 }, sumo: 'jab', how: '中くらいの皿・近づいて短く押す' },
+  D: { id: 'D', name: 'ドーナツ職人', bias: { 1: 0.8, 2: 0.8 }, sumo: 'flank', how: '小さい皿・横へ回り込む' },
+  L: { id: 'L', name: 'パフェ観察', bias: {}, sumo: 'watch', how: '混んだ皿を避ける・突進のあとを狙う' },
+  C: { id: 'C', name: 'タルト中央', bias: {}, sumo: 'center', how: '皿の好みなし・土俵の中央を守る' },
+  T: { id: 'T', name: 'シュー追い込み', bias: {}, sumo: 'chase', how: '前に被った皿を避ける・縁の相手を追う' },
 };
 
 export const TIERS = {
@@ -64,13 +68,47 @@ export const TIERS = {
   // open：始まってから突進しない秒数（はっけよいの直後に押し出されて終わらないように。#130 の初見テスト）
   gentle: { name: 'はじめて', think: 0.40, delay: 0.35, lead: 0, beta: 0, dodge: false, dodgeP: 0, longCharge: true, edge: 6, rest: 1.3, minHold: 0.8, open: 2.2 },
   intro: { name: '入門', think: 0.22, delay: 0.22, lead: 0, beta: 0, dodge: false, dodgeP: 0.2, longCharge: true, edge: 20, rest: 0.3, open: 1.2 },
-  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25 },
-  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0 },
+  standard: { name: '標準', think: 0.14, delay: 0.14, lead: 0.2, beta: 1.5, dodge: false, dodgeP: 0.4, longCharge: false, edge: 26, rest: 0.25, counter: true, contest: 0.6, bully: 6 },
+  hard: { name: '上級', think: 0.09, delay: 0.09, lead: 0.3, beta: 2.5, dodge: true, dodgeP: 0.65, longCharge: false, edge: 36, rest: 0, counter: true, contest: 2.2, bully: 14 },
 };
 
+// 4大会×3カード。土俵と物理は全カード共通。違うのは CPU 3人の性格・強さと、帯の条件
+export const CUPS = [
+  { no: 1, name: 'カスタード場所', face: ['#fff1cf', '#f3d293'] },
+  { no: 2, name: '抹茶場所', face: ['#eef6d8', '#c9dc95'] },
+  { no: 3, name: '苺場所', face: ['#ffe6ea', '#f6b8c3'] },
+  { no: 4, name: 'チョコ場所', face: ['#f6e2cf', '#d9b08a'] },
+];
 export const CARDS = [
   { no: 1, name: 'プリンの初土俵', cpus: ['G', 'P', 'D'], tier: 'gentle', lesson: 'ためを見て、かわす' },
   { no: 2, name: 'ケーキ争奪戦', cpus: ['G', 'G', 'P'], tier: 'intro', lesson: '大皿の取り合いを読む' },
+  { no: 3, name: 'ドーナツ横丁', cpus: ['D', 'D', 'G'], tier: 'intro', lesson: '小兵を追い過ぎない' },
+  { no: 4, name: 'パフェの観察席', cpus: ['L', 'G', 'P'], tier: 'standard', lesson: '前回の空いた皿を狙う' },
+  { no: 5, name: 'タルト中央席', cpus: ['C', 'P', 'D'], tier: 'standard', lesson: '中央へ正面から入るか、横を取るか' },
+  { no: 6, name: 'シューの追い込み', cpus: ['T', 'G', 'L'], tier: 'standard', lesson: '縁で大きくためない' },
+  { no: 7, name: 'プリンとパフェ', cpus: ['P', 'L', 'C'], tier: 'standard', lesson: '中くらいの皿の被りも読む' },
+  { no: 8, name: 'ケーキ三兄弟', cpus: ['G', 'G', 'G'], tier: 'standard', lesson: '被った次の回は全員が動く' },
+  { no: 9, name: 'ドーナツ差し返し', cpus: ['D', 'L', 'T'], tier: 'standard', lesson: '小回りと隙の取り合い' },
+  { no: 10, name: '中央の三すくみ', cpus: ['C', 'L', 'T'], tier: 'hard', lesson: '中央を取った人の背中側へ' },
+  { no: 11, name: 'おかわり心理戦', cpus: ['L', 'L', 'G'], tier: 'hard', lesson: '混雑を避ける同士の被り' },
+  { no: 12, name: '最後の大一番', cpus: ['C', 'D', 'T'], tier: 'hard', lesson: '押す・かわす・追い込むが混ざる' },
+].map((c) => ({ ...c, cup: Math.ceil(c.no / 3) }));
+export const cupOf = (card) => CUPS[(card?.cup || 1) - 1];
+
+// 帯：カードごとに1本。そのカードのセットの中で条件を満たし、1勝以上すると獲得（能力の差はない）
+export const BELTS = [
+  { no: 1, name: 'プリン帯', cond: '3回の食事のうち2回を独り占めして勝つ' },
+  { no: 2, name: '苺帯', cond: '+5か+6を独り占めして勝つ' },
+  { no: 3, name: '輪ドーナツ帯', cond: '自分より大きい相手を押し出して勝つ' },
+  { no: 4, name: 'パフェ帯', cond: '前の回に被った量を、次の回に独り占めして勝つ' },
+  { no: 5, name: 'タルト帯', cond: '中央から押し出されたあと、中央へ戻って勝つ' },
+  { no: 6, name: 'シュー帯', cond: '土俵際で相手の突進をよけ、その相手を場外へ' },
+  { no: 7, name: 'ミルク帯', cond: '3回とも独り占めして勝つ' },
+  { no: 8, name: 'チョコ帯', cond: '同じ試合で+5と+6を独り占めして勝つ' },
+  { no: 9, name: '抹茶帯', cond: '突進のあとで止まっている相手を押し出す' },
+  { no: 10, name: '果実帯', cond: '1試合で2人を押し出して勝つ' },
+  { no: 11, name: 'マカロン帯', cond: '食べた量がいちばんでない試合で2勝' },
+  { no: 12, name: '王冠帯', cond: 'いちばん大きい体で1勝、いちばんでない体で1勝' },
 ];
 export const cardByNo = (no) => CARDS.find((c) => c.no === Number(no)) || null;
 
@@ -83,6 +121,7 @@ export function createSet(cardNo, seed) {
     plateRng: makeRng(hashSeed(seed, 11)),
     cpuRng: [null, makeRng(hashSeed(seed, 21)), makeRng(hashSeed(seed, 22)), makeRng(hashSeed(seed, 23))],
     sumoRng: makeRng(hashSeed(seed, 31)),
+    menuRng: makeRng(hashSeed(seed, 41)),
     matches: [], winner: null,
   };
 }
@@ -93,7 +132,7 @@ export const setOver = (set) => set.winner != null;
 export function startMatch(set) {
   const m = {
     no: set.matchNo, phase: 'meal', round: 0, S: [0, 0, 0, 0],
-    plates: null, cpuPicks: null, rounds: [], sumo: null, result: null,
+    plates: null, menu: null, cpuPicks: null, rounds: [], sumo: null, result: null,
   };
   beginRound(set, m);
   return m;
@@ -109,7 +148,14 @@ function shuffle(arr, rng) {
 export function beginRound(set, m) {
   m.plates = shuffle([1, 2, 3, 4, 5, 6], set.plateRng);
   const card = cardByNo(set.card);
+  m.menu = menuFor(card, set.menuRng);
   m.cpuPicks = [null, 1, 2, 3].map((i) => (i == null ? null : cpuMealChoice(card.cpus[i - 1], card.tier, i, set.history, set.cpuRng[i])));
+}
+
+// その回の菓子（量ごとの菓子 id。添字 1〜6）。第1大会は固定、第2大会からは12種から6種
+export function menuFor(card, rng) {
+  if ((card?.cup || 1) === 1) return BASIC_MENU.slice();
+  return [null, ...shuffle(SWEETS.map((x) => x.id), rng).slice(0, 6)];
 }
 
 // CPU の食事の判断。入力は「性格・難しさ・自分の番号・公開履歴・自分の乱数」だけ（プレイヤーの未公開の選択は渡さない）。
@@ -121,15 +167,16 @@ export function mealWeights(persona, tierId, self, history) {
   const last = recent[recent.length - 1];
   const w = [];
   for (let v = 1; v <= 6; v++) {
-    let h = 0;
+    let h = 0; let g = 0;
     if (recent.length) {
       let c = 0;
-      for (const r of recent) for (let k = 0; k < 4; k++) if (k !== self && r.picks[k] === v) c++;
+      for (const r of recent) for (let k = 0; k < 4; k++) if (k !== self && r.picks[k] === v) { c++; if (r.amounts[k] > 0) g++; }
       h = c / (3 * recent.length);
+      g /= recent.length; // その量を、だれかが独り占めし続けている度合い（標準・上級は割り込みに行く）
     }
     let b = p.bias[v] || 0;
     if (persona === 'T' && last && last.collided[self] && last.picks[self] === v) b -= 1;
-    w.push(Math.exp(b + 0.8 * Math.log(v) - beta * h));
+    w.push(Math.exp(b + 0.8 * Math.log(v) - beta * h + (tier.contest || 0) * g));
   }
   const sum = w.reduce((a, x) => a + x, 0);
   return w.map((x) => 0.8 * (x / sum) + 0.2 / 6);
@@ -156,7 +203,7 @@ export function commitRound(set, m, playerPick) {
   const gains = resolveMeal(picks);
   const collided = picks.map((v, i) => v != null && gains[i] === 0);
   for (let i = 0; i < 4; i++) m.S[i] += gains[i];
-  const rec = { picks, amounts: gains, collided, plates: m.plates.slice() };
+  const rec = { picks, amounts: gains, collided, plates: m.plates.slice(), menu: m.menu.slice() };
   m.rounds.push(rec);
   set.history.push({ picks: picks.map((v) => v ?? 0), amounts: gains, collided });
   m.round++;
@@ -196,6 +243,8 @@ export function createSumo(set, m) {
     t: 0, R: TUNE.ringR, bodies, over: false, winner: null, draw: false,
     events: [], trail: [], brains: [null, 1, 2, 3].map((i) => (i == null ? null : { next: 0, cmd: { mx: 0, my: 0, hold: false }, hold: 0, target: -1, side: 1 })),
     rng: makeRng(hashSeed(set.seed, 97, set.matchNo)), tier: card.tier, finalSnap: null, lastOut: null,
+    // 帯の条件のための記録（自分＝0番だけ）
+    feat: { inCenter: false, ejected: false, center: false, edgeWatch: [], edgeWin: [], edge: false, stunTouch: {}, stunKill: false, touch0: {} },
   };
 }
 
@@ -221,6 +270,7 @@ export function stepSumo(s, inputs = []) {
     collide(s, ev);
   }
   nearMiss(s, ev);
+  trackFeats(s);
   s.t += dt;
   s.R = ringRadius(s.t);
   // 場外（全身が外へ出たら脱落）
@@ -238,6 +288,8 @@ export function stepSumo(s, inputs = []) {
       else if (s.t - b.lastDashEnd <= 1 || b.dashT > 0) b.cause = 'dash';
       else if (s.t > TUNE.shrinkStart) b.cause = 'shrink';
       else b.cause = 'walk';
+      if (b.cause === 'pushed' && b.by === 0 && s.feat.stunTouch[b.id] != null && s.t - s.feat.stunTouch[b.id] <= 2) s.feat.stunKill = true;
+      if (s.feat.edgeWin.some((w) => w.id === b.id && s.t <= w.until)) s.feat.edge = true;
       ev.push({ type: 'out', id: b.id, cause: b.cause, by: b.by, x: b.x, y: b.y });
     }
     s.lastOut = { t: s.t, ids: outs.map((b) => b.id), snap };
@@ -316,6 +368,12 @@ function fireDash(s, b, ev, boost = 1) {
   const sp = boost * (TUNE.dashBase + TUNE.dashQ * q) / Math.sqrt(b.m);
   b.cvx = Math.cos(b.ang) * sp; b.cvy = Math.sin(b.ang) * sp;
   b.dashT = TUNE.dashTime; b.squash = 0.08;
+  // 土俵際（中心から R−2r より外）にいる自分へ向けた突進なら、よけたかを見張る
+  const me = s.bodies[0];
+  if (b.id !== 0 && me.alive && Math.hypot(me.x, me.y) > s.R - 2 * me.r && Math.hypot(me.x - b.x, me.y - b.y) < 320
+    && Math.abs(angDiff(Math.atan2(me.y - b.y, me.x - b.x), b.ang)) < 0.6) {
+    s.feat.edgeWatch = s.feat.edgeWatch.filter((w) => w.id !== b.id); s.feat.edgeWatch.push({ id: b.id, t0: s.t });
+  }
   ev.push({ type: 'dash', id: b.id, q, counter: boost > 1 });
 }
 
@@ -329,6 +387,24 @@ function nearMiss(s, ev) {
       if (gap < TUNE.evadeNear) { dg.evaded = true; dg.counterT = TUNE.counterTime; ev.push({ type: 'evade', id: dg.id, from: o.id, x: dg.x, y: dg.y }); break; }
     }
   }
+}
+
+// 帯の条件の記録：中央（R/3 の内側）から押し出されて戻る／土俵際で突進をよけて、その相手を場外へ
+function trackFeats(s) {
+  const f = s.feat; const me = s.bodies[0];
+  if (!me.alive) return;
+  const d = Math.hypot(me.x, me.y);
+  const inside = d < Math.min(s.R, TUNE.ringR) / 3 && s.t < TUNE.shrinkStart; // 中央＝土俵の半径の1/3の内側（縮む前だけ数える）
+  // 中央から当たられて出て、土俵の半分より外まで追い出されたら「追い出された」。そこから中央へ戻れば達成
+  if (f.inCenter && !inside && me.hitBy >= 0 && s.t - me.hitT < 0.4) f.pending = true;
+  if (f.pending && d > TUNE.ringR * 0.5) { f.ejected = true; f.pending = false; }
+  if (!f.inCenter && inside) { if (f.ejected) f.center = true; f.pending = false; }
+  f.inCenter = inside;
+  f.edgeWatch = f.edgeWatch.filter((w) => {
+    if ((f.touch0[w.id] ?? -9) >= w.t0) return false; // 当たってしまった
+    if (s.t - w.t0 >= 0.8) { f.edgeWin.push({ id: w.id, until: s.t + 2 }); return false; }
+    return true;
+  });
 }
 
 function collide(s, ev) {
@@ -362,6 +438,10 @@ function collide(s, ev) {
         if (J > 40) ev.push({ type: 'hit', a: a.id, b: c.id, J, x: a.x + nx * a.r, y: a.y + ny * a.r });
       }
       a.hitBy = c.id; a.hitT = s.t; c.hitBy = a.id; c.hitT = s.t;
+      if (a.id === 0 || c.id === 0) {
+        const o = a.id === 0 ? c : a; s.feat.touch0[o.id] = s.t;
+        if (o.stunT > 0 || (o.dashT <= 0 && s.t - o.lastDashEnd < 0.5)) s.feat.stunTouch[o.id] = s.t; // 突進のあとの止まっている間に触った
+      }
     }
   }
 }
@@ -409,11 +489,11 @@ export function cpuThink(s, b, br, tier) {
   const toC = { x: -me.x / (dist0 || 1), y: -me.y / (dist0 || 1) };
   // 縁が近い：中へ戻る
   if (dist0 > R - b.r - (tier.edge ?? 26)) { br.holdFor = 0; return { mx: toC.x, my: toC.y, hold: false }; }
-  // 狙う相手：いちばん近い相手（標準以上は先読み）
+  // 狙う相手：いちばん近い相手（標準以上は先読み。上級ほど、自分より大きい相手を優先して狙い直す）
   let tgt = null; let best = 1e9;
   for (const o of others) {
     const px = o.x + o.vx * tier.lead; const py = o.y + o.vy * tier.lead;
-    const d = Math.hypot(px - me.x, py - me.y);
+    const d = Math.hypot(px - me.x, py - me.y) - (tier.bully || 0) * (s.bodies[o.id].S - b.S);
     if (d < best) { best = d; tgt = { ...o, px, py }; }
   }
   br.target = tgt.id;
@@ -435,6 +515,12 @@ export function cpuThink(s, b, br, tier) {
       }
     }
   }
+  // 標準・上級：かわした直後の金色の間に反撃する（いちばん近い相手、止まっている相手を優先）
+  if (tier.counter && b.counterT > 0 && b.dodgeT <= 0) {
+    let ct = null; let cd = 1e9;
+    for (const o of others) { const dd = Math.hypot(o.x - me.x, o.y - me.y) - (o.stun ? 80 : 0); if (dd < cd) { cd = dd; ct = o; } }
+    if (ct) { const ax = ct.x - me.x; const ay = ct.y - me.y; const ad = Math.hypot(ax, ay) || 1; br.aimId = ct.id; br.holdFor = 0; return { mx: ax / ad, my: ay / ad, hold: true }; }
+  }
   // 上級：自分へためている相手から横へ逃げる
   if (tier.dodge) {
     for (const o of others) {
@@ -448,7 +534,12 @@ export function cpuThink(s, b, br, tier) {
   const vx = tgt.px - me.x; const vy = tgt.py - me.y; const d = Math.hypot(vx, vy) || 1;
   const ux = vx / d; const uy = vy / d;
   const facing = Math.abs(angDiff(Math.atan2(vy, vx), b.ang)) < 0.5;
-  if (b.charging) return { mx: ux, my: uy, hold: true };
+  if (b.charging) {
+    const at = others.find((o) => o.id === br.aimId);
+    if (at) { const ax = at.x + at.vx * tier.lead - me.x; const ay = at.y + at.vy * tier.lead - me.y; const ad = Math.hypot(ax, ay) || 1; return { mx: ax / ad, my: ay / ad, hold: true }; }
+    return { mx: ux, my: uy, hold: true };
+  }
+  br.aimId = tgt.id;
   // 始まってすぐは、ゆっくり間合いを詰めるだけ
   if (s.t < (tier.open ?? 0)) return { mx: ux * 0.4, my: uy * 0.4, hold: false };
   // 突進のあとは少し様子を見る（入門ほど長い。攻めの合間がプレイヤーの反撃の機会になる）
@@ -463,6 +554,42 @@ export function cpuThink(s, b, br, tier) {
   if (p.sumo === 'jab') {
     if (d < b.r + 26 + 70 && facing) { br.holdFor = HK() * (tier.longCharge ? 0.25 + rr * 0.15 : 0.08 + rr * 0.12); return { mx: ux, my: uy, hold: true }; }
     return { mx: ux, my: uy, hold: false };
+  }
+  const aim = (o) => { const ax = o.px - me.x; const ay = o.py - me.y; const ad = Math.hypot(ax, ay) || 1; return { ux: ax / ad, uy: ay / ad, d: ad, facing: Math.abs(angDiff(Math.atan2(ay, ax), b.ang)) < 0.5, r: s.bodies[o.id].r }; };
+  const withP = (o) => ({ ...o, px: o.x + o.vx * tier.lead, py: o.y + o.vy * tier.lead });
+  if (p.sumo === 'watch') {
+    // 観察：突進のあとで止まっている相手がいれば、そこへ短く押しに行く。いなければ間合いを取って回る
+    let st = null; let sd = 1e9;
+    for (const o of others) if (o.stun) { const dd = Math.hypot(o.x - me.x, o.y - me.y); if (dd < sd) { sd = dd; st = withP(o); } }
+    if (st && sd < 260) {
+      const a = aim(st);
+      if (a.d < b.r + a.r + 80 && a.facing) { br.aimId = st.id; br.holdFor = HK() * (0.15 + rr * 0.2); return { mx: a.ux, my: a.uy, hold: true }; }
+      return { mx: a.ux, my: a.uy, hold: false };
+    }
+    const a0 = aim(tgt);
+    if (a0.d < b.r + a0.r + 60 && a0.facing) { br.holdFor = HK() * (0.15 + rr * 0.15); return { mx: a0.ux, my: a0.uy, hold: true }; }
+    if (d < 150) return { mx: -ux * 0.6 + toC.x * 0.5, my: -uy * 0.6 + toC.y * 0.5, hold: false };
+    const side = br.side || 1; if (rr < 0.03) br.side = -side;
+    return { mx: -uy * side * 0.7 + toC.x * 0.3, my: ux * side * 0.7 + toC.y * 0.3, hold: false };
+  }
+  if (p.sumo === 'center') {
+    // 中央を守る：中央へ戻り、近づいた相手に中くらいのためで当てる
+    const a = aim(tgt);
+    if (a.d < b.r + a.r + 90 && a.facing) { br.holdFor = HK() * (0.3 + rr * 0.25); return { mx: a.ux, my: a.uy, hold: true }; }
+    if (a.d < b.r + a.r + 140) return { mx: a.ux, my: a.uy, hold: false };
+    if (dist0 > 30) return { mx: toC.x, my: toC.y, hold: false };
+    return { mx: a.ux * 0.2, my: a.uy * 0.2, hold: false };
+  }
+  if (p.sumo === 'chase') {
+    // 追い込み：いちばん縁に近い相手へ、中央側から回り込んで外向きに押す
+    let far = null; let fd = -1;
+    for (const o of others) { const od = Math.hypot(o.x, o.y); if (od > fd) { fd = od; far = withP(o); } }
+    const a = aim(far); const ox = far.px / (fd || 1); const oy = far.py / (fd || 1);
+    const align = a.ux * ox + a.uy * oy;
+    if (align > 0.5 && a.d < 170 && a.facing) { br.aimId = far.id; br.holdFor = HK() * (0.3 + rr * 0.3); return { mx: a.ux, my: a.uy, hold: true }; }
+    const gx = far.px - ox * (b.r + a.r + 40) - me.x; const gy = far.py - oy * (b.r + a.r + 40) - me.y; const gd = Math.hypot(gx, gy) || 1;
+    if (gd < 30) return { mx: a.ux, my: a.uy, hold: false };
+    return { mx: gx / gd, my: gy / gd, hold: false };
   }
   // flank：相手の横へ回ってから中くらいにためる
   const side = br.side || 1;
@@ -489,6 +616,7 @@ export function finishMatch(set, m) {
     winner: s.draw ? null : s.winner, draw: s.draw, S: m.S.slice(),
     outs: s.bodies.map((b) => ({ id: b.id, cause: b.cause, by: b.by, outT: b.outT })),
     rounds: m.rounds, t: s.t, snap: s.finalSnap,
+    feats: { center: s.feat.center, edge: s.feat.edge, stunKill: s.feat.stunKill },
   };
   res.myKills = res.outs.filter((o) => o.by === 0 && o.cause === 'pushed').map((o) => o.id);
   if (!s.draw) set.wins[s.winner]++; else set.draws++;
@@ -499,6 +627,35 @@ export function finishMatch(set, m) {
   if (w >= 0) set.winner = w;
   return res;
 }
+
+// ---- 帯（そのカードのセットの記録から判定する） ----
+const solo = (r) => r.picks[0] != null && !r.collided[0];
+const isMax = (S) => S[0] >= Math.max(S[1], S[2], S[3]);
+export const BELT_CHECK = {
+  1: (ms) => ms.some((r) => r.winner === 0 && r.rounds.filter(solo).length >= 2),
+  2: (ms) => ms.some((r) => r.winner === 0 && r.rounds.some((x) => solo(x) && x.picks[0] >= 5)),
+  3: (ms) => ms.some((r) => r.winner === 0 && r.myKills.some((id) => r.S[id] > r.S[0])),
+  4: (ms) => {
+    const seq = ms.flatMap((r) => r.rounds.map((x) => ({ x, won: r.winner === 0 })));
+    return seq.some((e, i) => i > 0 && e.won && solo(e.x) && seq[i - 1].x.collided[0] && seq[i - 1].x.picks[0] === e.x.picks[0]);
+  },
+  5: (ms) => ms.some((r) => r.winner === 0 && r.feats?.center),
+  6: (ms) => ms.some((r) => r.feats?.edge),
+  7: (ms) => ms.some((r) => r.winner === 0 && r.rounds.length === 3 && r.rounds.every(solo)),
+  8: (ms) => ms.some((r) => r.winner === 0 && [5, 6].every((v) => r.rounds.some((x) => solo(x) && x.picks[0] === v))),
+  9: (ms) => ms.some((r) => r.feats?.stunKill),
+  10: (ms) => ms.some((r) => r.winner === 0 && new Set(r.myKills).size >= 2),
+  11: (ms) => ms.filter((r) => r.winner === 0 && !isMax(r.S)).length >= 2,
+  12: (ms) => ms.some((r) => r.winner === 0 && isMax(r.S)) && ms.some((r) => r.winner === 0 && !isMax(r.S)),
+};
+// このセットで、カードの帯を取れたか（条件を満たし、かつ1勝以上）
+export function beltEarned(set) {
+  const ms = set.matches;
+  if (!ms.some((r) => r.winner === 0)) return false;
+  return !!BELT_CHECK[set.card]?.(ms);
+}
+// カードが開いているか（1は最初から。前のカードでセット優勝すると次が開く）
+export const cardOpen = (no, cleared) => no === 1 || !!cleared?.[no - 1];
 
 // ---- 共有文（実際の記録から作る） ----
 export const SITE = 'https://game-arcade-bdt.pages.dev/games/sweets-sumo/';
@@ -513,9 +670,11 @@ export function shareText(set, res) {
   const mine = res.S[0];
   const maxOther = Math.max(res.S[1], res.S[2], res.S[3]);
   const meals = mealMarks(res.rounds, 0);
+  const minOther = Math.min(res.S[1], res.S[2], res.S[3]);
   let head;
-  if (res.winner === 0 && mine < maxOther) head = `食事+${mine}対+${maxOther}、それでも押し出して勝った！`;
-  else if (res.winner === 0 && mine >= maxOther) head = `食べ勝って体格+${mine}、そのまま押し切った！`;
+  if (res.winner === 0 && mine < maxOther && mine <= minOther) head = `いちばん小さい体（+${mine}）で、+${maxOther}の相手もいる土俵を勝ち残った！`;
+  else if (res.winner === 0 && mine < maxOther) head = `食事+${mine}対+${maxOther}、それでも${res.myKills.length ? '押し出して' : '最後まで残って'}勝った！`;
+  else if (res.winner === 0) head = `食べ勝って体格+${mine}、${res.myKills.length ? 'そのまま押し切った' : '最後まで残った'}！`;
   else head = `食事+${mine}、${res.draw ? '引き分け' : '負け'}…次こそ。`;
   const setLine = set.winner === 0 ? `『${card.name}』を${set.wins[0]}勝で制覇。` : `『${card.name}』${set.wins[0]}勝目。`;
   return `${head}\nおやつ ${meals}\n${setLine}同じ皿とCPUで挑戦できます #スイーツ相撲`;

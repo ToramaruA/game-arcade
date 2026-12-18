@@ -28,6 +28,7 @@
         <p class="tagline">同じ皿を選んだら全員空腹！<br>3回のおやつで体格を決めて、<span class="nw">土俵で押し勝とう。</span></p>
         <p class="challenge" id="challenge" hidden></p>
         <button id="soloBtn" class="btn primary big" type="button">ひとりで遊ぶ</button>
+        <button id="beltsBtn" class="btn belts-btn" type="button">帯コレクション 0/12</button>
         <p class="soon">みんなで遊ぶ（同じ端末で対戦）：準備中</p>
         <div class="title-opts">
           <button id="soundBtn" class="btn small ghost" type="button" aria-pressed="true">音：オン</button>
@@ -43,8 +44,20 @@
         <h2>対戦カード</h2>
         <span class="bar-gap"></span>
       </header>
-      <p class="cards-note">3勝先取。食事3回 → 相撲1回で1試合。試作版はカード1・2を遊べます。</p>
+      <p class="cards-note">3勝先取。食事3回 → 相撲1回で1試合。セットで優勝すると次のカードが開く。条件を満たして1勝すると、そのカードの帯がもらえる。</p>
       <div id="cardList" class="card-list"></div>
+    </section>
+
+    <!-- 帯コレクション -->
+    <section id="belts" class="screen belts" hidden aria-label="帯コレクション">
+      <header class="bar">
+        <button id="beltsBack" class="btn small ghost" type="button">← もどる</button>
+        <h2>帯コレクション <span id="beltCount">0 / 12</span></h2>
+        <span class="bar-gap"></span>
+      </header>
+      <p class="cards-note">カードごとに1本。取った帯はタップで自分の力士に付けられる（強さは変わらない）。</p>
+      <canvas id="beltPreview" class="belt-preview" width="156" height="168" hidden aria-label="帯を付けた自分の力士"></canvas>
+      <div id="beltGrid" class="belt-grid"></div>
     </section>
 
     <!-- 食事 -->
@@ -126,13 +139,27 @@
         <canvas id="snapCanvas" class="snap" width="480" height="300" hidden aria-label="最後の押し出しの瞬間"></canvas>
         <div id="resultTable" class="result-table"></div>
         <p id="resultKills" class="result-kills"></p>
+        <div id="resultBelt" class="result-belt"></div>
+        <p id="resultUnlock" class="result-unlock" hidden></p>
         <div class="sheet-actions">
           <button id="nextBtn" class="btn primary" type="button">次の取組へ</button>
           <button id="shareBtn" class="btn" type="button" hidden>結果を共有</button>
-          <button id="retrySame" class="btn" type="button" hidden>同じ条件でもう一度</button>
-          <button id="retryNew" class="btn" type="button" hidden>新しい皿でもう一度</button>
+          <button id="nextCard" class="btn primary" type="button" hidden>次のカードへ</button>
+          <button id="retrySame" class="btn" type="button" hidden>同じ皿の並び・同じCPUでもう一度</button>
+          <button id="retryNew" class="btn" type="button" hidden>新しい皿の並びでもう一度</button>
           <button id="toCards" class="btn ghost" type="button">カード選択へ</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 帯を獲得 -->
+    <div id="beltSheet" class="sheet belt-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="beltName">
+      <div class="sheet-card small">
+        <div class="belt-burst" id="beltBurst"></div>
+        <canvas id="beltSpin" class="belt-spin" width="200" height="200" aria-hidden="true"></canvas>
+        <h2 id="beltName">帯を獲得！</h2>
+        <p id="beltNote" class="share-note"></p>
+        <div class="sheet-actions"><button id="beltOk" class="btn primary" type="button">やった！</button></div>
       </div>
     </div>
 

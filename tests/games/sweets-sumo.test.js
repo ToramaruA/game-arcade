@@ -178,11 +178,11 @@ test('同じ seed・同じ操作なら同じ結果', () => {
   assert.equal(run(), run());
 });
 
-test('試作の2カードとも、勝てる遊び方がある（自動プレイの上級者で確かめる）', () => {
+test('12カードすべてに、勝てる遊び方がある（自動プレイの上級者で確かめる）', () => {
   const expert = strategies.find((s) => s.id === 'expert');
   for (const st of stages) {
     let won = false;
-    for (let seed = 1; seed <= 6 && !won; seed++) won = play(st, expert, seed).win;
+    for (let seed = 1; seed <= 8 && !won; seed++) won = play(st, expert, seed).win;
     assert.ok(won, `${st.name} に勝てない`);
   }
 });
@@ -193,10 +193,16 @@ test('共有：文は実際の記録と一致し、URLは同じ条件を開く',
     { picks: [3, 6, 6, 1], collided: [false, true, true, false] },
     { picks: [6, 6, 4, 2], collided: [true, true, false, false] },
     { picks: [2, 5, 1, 3], collided: [false, false, false, false] },
-  ] };
+  ], myKills: [1] };
   const text = L.shareText(set, res);
+  assert.equal(L.shareUrl(12, 5), 'https://game-arcade-bdt.pages.dev/games/sweets-sumo/?card=12&seed=5&v=1&mode=solo');
   assert.match(text, /食事\+5対\+12、それでも押し出して勝った/);
   assert.match(text, /\+3✓ \+6× \+2✓/);
+  // 押し出していない勝ちを「押し出して」と書かない
+  assert.match(L.shareText(set, { ...res, myKills: [] }), /最後まで残って勝った/);
+  // いちばん小さい体での勝ち／食べ勝ちで文が分かれる
+  assert.match(L.shareText(set, { ...res, S: [2, 12, 3, 5] }), /いちばん小さい体（\+2）/);
+  assert.match(L.shareText(set, { ...res, S: [12, 5, 3, 0] }), /食べ勝って体格\+12、そのまま押し切った/);
   const lose = L.shareText(set, { ...res, winner: 1 });
   assert.doesNotMatch(lose, /勝った/);
   assert.equal(L.shareUrl(2, 123), 'https://game-arcade-bdt.pages.dev/games/sweets-sumo/?card=2&seed=123&v=1&mode=solo');
@@ -287,4 +293,116 @@ test('かわした後の反撃：突進をすり抜けた直後は、ためな�
   const b = s.bodies[0]; b.dashT = 0; b.stunT = 0; b.cdT = 0; b.counterT = 0; b.charging = false;
   L.stepSumo(s, [{ mx: 0, my: -1, hold: true }]);
   assert.equal(b.charging, true);
+});
+
+// ---- 本制作：12カード・12菓子・6性格・12帯 ----
+test('本制作：4大会×3カード、6性格、12菓子、12帯がそろっている', () => {
+  assert.equal(L.CARDS.length, 12);
+  assert.deepEqual(L.CARDS.map((c) => c.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual([...new Set(L.CARDS.map((c) => c.cup))], [1, 2, 3, 4]);
+  for (const c of L.CARDS) { assert.equal(c.cpus.length, 3); for (const p of c.cpus) assert.ok(L.PERSONAS[p], p); }
+  assert.deepEqual(Object.keys(L.PERSONAS).sort(), ['C', 'D', 'G', 'L', 'P', 'T']);
+  assert.equal(new Set(L.SWEETS.map((x) => x.id)).size, 12);
+  assert.equal(L.BELTS.length, 12);
+  for (const b of L.BELTS) assert.equal(typeof L.BELT_CHECK[b.no], 'function');
+  // 難しさ：入門→標準→上級の順
+  assert.equal(L.cardByNo(1).tier, 'gentle'); assert.equal(L.cardByNo(5).tier, 'standard'); assert.equal(L.cardByNo(12).tier, 'hard');
+});
+
+test('菓子：第1大会は量と菓子が固定、第2大会からは毎回12種のうち違う6種（量と数字は同じ +1〜+6）', () => {
+  const s1 = L.createSet(1, 3); const m1 = L.startMatch(s1);
+  assert.deepEqual(m1.menu, L.BASIC_MENU);
+  const s5 = L.createSet(5, 3); const m5 = L.startMatch(s5);
+  const seen = new Set();
+  for (let r = 0; r < 3; r++) {
+    const ids = m5.menu.slice(1);
+    assert.equal(new Set(ids).size, 6, '6種がばらばら');
+    for (const id of ids) { assert.ok(L.SWEETS.some((x) => x.id === id)); seen.add(id); }
+    const rec = L.commitRound(s5, m5, 3);
+    assert.deepEqual(rec.menu.slice(1), ids, '記録にも菓子が残る');
+  }
+  assert.ok(seen.size > 6, '回ごとに菓子が入れ替わる');
+});
+
+test('カードは順に開く（1は最初から。前のカードで優勝すると次が開く）', () => {
+  assert.equal(L.cardOpen(1, {}), true);
+  assert.equal(L.cardOpen(2, {}), false);
+  assert.equal(L.cardOpen(2, { 1: true }), true);
+  assert.equal(L.cardOpen(5, { 1: true, 2: true, 3: true }), false);
+});
+
+test('CPU の食事（標準・上級）：同じ量を独り占めし続ける人がいると、そこへ割り込みに行く', () => {
+  const hist = [0, 1, 2].map(() => ({ picks: [6, 2, 3, 1], amounts: [6, 2, 3, 1], collided: [false, false, false, false] }));
+  const hard = L.mealWeights('C', 'hard', 1, hist); const none = L.mealWeights('C', 'intro', 1, hist);
+  assert.ok(hard[5] > 0.2, `上級は +6 に割り込む（${hard[5]}）`);
+  assert.ok(none[5] > 0, '入門は割り込みなし（履歴の比率は使わない）');
+});
+
+const mk = (picks, collided) => ({ picks, collided, amounts: picks.map((v, i) => (collided[i] ? 0 : v)) });
+const win = (rounds, extra = {}) => ({ winner: 0, rounds, S: [rounds.reduce((a, r) => a + r.amounts[0], 0), 5, 5, 5], myKills: [], feats: {}, ...extra });
+const lose = (rounds, extra = {}) => ({ ...win(rounds, extra), winner: 1 });
+const ok = [false, false, false, false];
+const hit = [true, true, false, false];
+
+test('帯の条件：記録から正しく判定し、1勝もしていないセットでは取れない', () => {
+  const C = L.BELT_CHECK;
+  const r = (v, c = false) => mk([v, c ? v : 1, 2, 3], c ? hit : ok);
+  assert.ok(C[1]([win([r(3), r(4), r(6, true)])]));
+  assert.ok(!C[1]([win([r(3), r(4, true), r(6, true)])]));
+  assert.ok(C[2]([win([r(5), r(1, true), r(1, true)])]));
+  assert.ok(!C[2]([lose([r(5), r(1), r(1)])]));
+  assert.ok(C[3]([win([r(1), r(1, true), r(1, true)], { S: [1, 9, 2, 2], myKills: [1] })]));
+  assert.ok(!C[3]([win([r(1)], { S: [9, 3, 2, 2], myKills: [1] })]));
+  assert.ok(C[4]([win([r(6, true), r(6), r(1)])]));
+  assert.ok(C[4]([lose([r(1), r(2), r(4, true)]), win([r(4), r(1), r(2)])]), '前の試合の3回目→次の試合の1回目もつながる');
+  assert.ok(!C[4]([win([r(6, true), r(5), r(1)])]));
+  assert.ok(C[5]([win([r(1)], { feats: { center: true } })]));
+  assert.ok(C[6]([lose([r(1)], { feats: { edge: true } })]));
+  assert.ok(C[7]([win([r(1), r(2), r(3)])]));
+  assert.ok(!C[7]([win([r(1), r(2), r(3, true)])]));
+  assert.ok(C[8]([win([r(5), r(6), r(1, true)])]));
+  assert.ok(!C[8]([win([r(5), r(4), r(6, true)])]));
+  assert.ok(C[9]([lose([r(1)], { feats: { stunKill: true } })]));
+  assert.ok(C[10]([win([r(1)], { myKills: [1, 3] })]));
+  assert.ok(!C[10]([win([r(1)], { myKills: [1] })]));
+  assert.ok(C[11]([win([r(1)], { S: [1, 5, 5, 5] }), win([r(2)], { S: [2, 9, 1, 1] })]));
+  assert.ok(!C[11]([win([r(1)], { S: [1, 5, 5, 5] }), win([r(6)], { S: [9, 9, 1, 1] })]));
+  assert.ok(C[12]([win([r(6)], { S: [9, 3, 1, 1] }), win([r(1)], { S: [1, 9, 1, 1] })]));
+  // セット：カード6の条件を満たしても、1勝もしていなければ取れない
+  const set = L.createSet(6, 1);
+  set.matches = [lose([r(1)], { feats: { edge: true } })];
+  assert.equal(L.beltEarned(set), false);
+  set.matches.push(win([r(1)]));
+  assert.equal(L.beltEarned(set), true);
+});
+
+test('帯は12本とも、実際のプレイ（自動プレイ）で取れる（取れない条件を出さない）', () => {
+  // 自動プレイで見つけた（戦法・seed）を再生して確かめる
+  const found = { 1: ['expert', 1], 2: ['beginner', 1], 3: ['beginner', 2], 4: ['expert', 1], 5: ['expert', 1], 6: ['expert', 4], 7: ['expert', 1], 8: ['sumoOnly', 4], 9: ['expert', 1], 10: ['expert', 1], 11: ['beginner', 2], 12: ['mealOnly', 2] };
+  for (const st of stages) {
+    const [id, seed] = found[st.id];
+    const r = play(st, strategies.find((x) => x.id === id), seed);
+    assert.ok(r.belt, `カード${st.id}の帯が取れない（${id} seed${seed}）`);
+  }
+});
+
+test('中央から押し出されて戻る・突進のあと止まっている相手を押し出す、を相撲の中で記録する', () => {
+  // 突進のあとの硬直中の相手を押し出す
+  const s = twoBodies(6, 0);
+  const [a, b] = s.bodies;
+  b.x = L.TUNE.ringR - 30; b.y = 0; a.x = b.x - a.r - b.r - 4; a.y = 0; b.stunT = 0.3; b.lastDashEnd = s.t;
+  a.cvx = 600;
+  for (let i = 0; i < 240 && b.alive; i++) { L.stepSumo(s, [idle(), idle()]); s.events.length = 0; }
+  assert.equal(b.alive, false); assert.equal(b.by, 0);
+  assert.equal(s.feat.stunKill, true);
+  // 中央から当たられて外へ（半径の半分より外まで）→ 戻る
+  const s2 = twoBodies(0, 12);
+  const [p, q] = s2.bodies;
+  p.x = 0; p.y = 0; q.x = -q.r - p.r + 2; q.y = 0; q.cvx = 500;
+  let t = 0;
+  for (; t < 120 && !s2.feat.ejected; t++) { L.stepSumo(s2, [idle(), idle()]); s2.events.length = 0; }
+  assert.equal(s2.feat.ejected, true, '押し出された');
+  q.alive = true; q.x = -150; q.y = 150; q.cvx = q.evx = q.cvy = q.evy = 0;
+  for (t = 0; t < 600 && !s2.feat.center; t++) { L.stepSumo(s2, [{ mx: -Math.sign(p.x), my: -Math.sign(p.y) * 0.2, hold: false }, idle()]); s2.events.length = 0; }
+  assert.equal(s2.feat.center, true, '中央へ戻った');
 });

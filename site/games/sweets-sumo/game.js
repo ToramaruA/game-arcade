@@ -11,7 +11,7 @@ const JUICE = { shake: 5, shakeJ: 320, flash: 0.06, sparks: 10, flyTime: 320, re
 
 // ---- 保存 ----
 const SAVE_KEY = 'sweets-sumo.v1';
-let save = { played: false, mealSeen: false, guided: {}, cleared: {}, motion: true };
+let save = { played: false, mealSeen: false, guided: {}, cleared: {}, belts: {}, wear: 0, motion: true };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* 保存できない環境でも遊べる */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* */ } };
 const reduceMotion = () => !save.motion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -25,13 +25,13 @@ function who(i, card) {
 const dotHtml = (i) => `<i class="dot" style="background:${COLORS[i].hex}">${SHAPE_CHAR[COLORS[i].shape]}</i>`;
 
 // ---- 画面切り替え ----
-const SCREENS = ['title', 'cards', 'meal', 'sumo'];
+const SCREENS = ['title', 'cards', 'meal', 'sumo', 'belts'];
 function show(id) {
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('app').dataset.screen = id;
   window.scrollTo(0, 0);
 }
-function closeSheets() { for (const id of ['resultSheet', 'pauseSheet', 'shareSheet']) $(id).hidden = true; }
+function closeSheets() { for (const id of ['resultSheet', 'pauseSheet', 'shareSheet', 'beltSheet']) $(id).hidden = true; }
 
 // ---- 遊びの状態 ----
 let set = null; let match = null; let card = null;
@@ -45,6 +45,8 @@ const challenge = urlCard && urlSeed != null ? { card: urlCard.no, seed: urlSeed
 
 // ---- タイトル ----
 function renderTitle() {
+  const nb = Object.keys(save.belts).filter((k) => save.belts[k]).length;
+  $('beltsBtn').textContent = `帯コレクション ${nb}/12`;
   $('soundBtn').textContent = `音：${sfx.on ? 'オン' : 'オフ'}`; $('soundBtn').setAttribute('aria-pressed', String(sfx.on));
   $('motionBtn').textContent = `揺れ：${save.motion ? 'あり' : 'なし'}`; $('motionBtn').setAttribute('aria-pressed', String(!save.motion));
   if (challenge) {
@@ -64,20 +66,64 @@ $('motionBtn').addEventListener('click', () => { save.motion = !save.motion; per
 
 const newSeed = () => (Math.floor(Math.random() * 1e9) + 1) >>> 0;
 
-// ---- カード ----
+// ---- カード（4大会×3枚。前のカードでセット優勝すると次が開く） ----
+const beltImg = (no) => `art/belt-${String(no).padStart(2, '0')}.webp`;
 function openCards() {
   closeSheets();
   const list = $('cardList'); list.innerHTML = '';
-  for (const c of L.CARDS) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'card'; b.dataset.card = String(c.no);
-    const cpus = c.cpus.map((p, k) => `<span class="cpu-chip"><i style="background:${COLORS[k + 1].hex}"></i>${COLORS[k + 1].name}・${L.PERSONAS[p].name}</span>`).join('');
-    const badge = save.cleared[c.no] ? '<span class="card-badge">制覇</span>' : c.no === 1 && !save.cleared[1] ? '<span class="card-badge first">ここから</span>' : '';
-    b.innerHTML = `<span class="card-no">${c.no}</span><span class="card-name">${c.name}${badge}</span><span class="card-cpus">${cpus}</span><span class="card-lesson">ねらい：${c.lesson}</span>`;
-    b.addEventListener('click', () => startSet(c.no, newSeed()));
-    list.appendChild(b);
+  let nextNo = null;
+  for (const c of L.CARDS) if (nextNo == null && L.cardOpen(c.no, save.cleared) && !save.cleared[c.no]) nextNo = c.no;
+  for (const cup of L.CUPS) {
+    const h = document.createElement('h3'); h.className = `cup-head cup${cup.no}`;
+    const got = L.CARDS.filter((c) => c.cup === cup.no && save.belts[c.no]).length;
+    h.innerHTML = `<span>第${cup.no}大会　${cup.name}</span><small>${TIER_NAME[L.CARDS.find((c) => c.cup === cup.no).tier]}・帯 ${got}/3</small>`;
+    list.appendChild(h);
+    for (const c of L.CARDS.filter((x) => x.cup === cup.no)) {
+      const open = L.cardOpen(c.no, save.cleared);
+      const b = document.createElement('button'); b.type = 'button'; b.className = `card${open ? '' : ' locked'}`; b.dataset.card = String(c.no);
+      const belt = L.BELTS[c.no - 1];
+      if (!open) {
+        b.disabled = true;
+        b.innerHTML = `<span class="card-no">${c.no}</span><span class="card-name">${c.name}</span><span class="card-lock">🔒 カード${c.no - 1}で優勝すると開く</span><img class="card-belt shadow" src="${beltImg(c.no)}" alt="">`;
+      } else {
+        const cpus = c.cpus.map((p, k) => `<span class="cpu-chip" title="${L.PERSONAS[p].how}"><i style="background:${COLORS[k + 1].hex}"></i>${COLORS[k + 1].name}・${L.PERSONAS[p].name}</span>`).join('');
+        const badge = save.cleared[c.no] ? '<span class="card-badge">優勝</span>' : c.no === nextNo ? '<span class="card-badge first">次はここ</span>' : '';
+        const has = !!save.belts[c.no];
+        b.innerHTML = `<span class="card-no">${c.no}</span><span class="card-name">${c.name}${badge}</span><span class="card-cpus">${cpus}</span><span class="card-lesson">ねらい：${c.lesson}</span><span class="card-beltline${has ? ' got' : ''}">${has ? '獲得' : '帯'}：${belt.name}${has ? '' : `（${belt.cond}）`}</span><img class="card-belt${has ? '' : ' shadow'}" src="${beltImg(c.no)}" alt="${has ? belt.name : ''}">`;
+        b.addEventListener('click', () => startSet(c.no, newSeed()));
+      }
+      list.appendChild(b);
+    }
   }
   show('cards');
+  const nx = nextNo && list.querySelector(`[data-card="${nextNo}"]`);
+  if (nx && nextNo > 2) nx.scrollIntoView({ block: 'center' });
 }
+const TIER_NAME = { gentle: 'はじめて', intro: '入門', standard: '標準', hard: '上級' };
+
+// ---- 帯コレクション（12本。取った帯は自分の力士に付けられる。能力の差はない） ----
+function openBelts() {
+  closeSheets();
+  const grid = $('beltGrid'); grid.innerHTML = '';
+  const n = Object.keys(save.belts).filter((k) => save.belts[k]).length;
+  $('beltCount').textContent = `${n} / 12`;
+  for (const bt of L.BELTS) {
+    const has = !!save.belts[bt.no]; const c = L.cardByNo(bt.no);
+    const el = document.createElement('button'); el.type = 'button'; el.className = `belt-cell${has ? ' got' : ''}${save.wear === bt.no ? ' wearing' : ''}`;
+    el.innerHTML = `<img src="${beltImg(bt.no)}" alt="${has ? bt.name : '未獲得の帯'}" class="${has ? '' : 'shadow'}"><b>${has ? bt.name : '？？？帯'}</b><small>カード${c.no}『${c.name}』</small><span class="belt-cond">${bt.cond}</span>${has ? `<span class="belt-wear">${save.wear === bt.no ? '付けている' : 'タップで付ける'}</span>` : ''}`;
+    if (has) el.addEventListener('click', () => { save.wear = save.wear === bt.no ? 0 : bt.no; persist(); sfx.pick(); openBelts(); });
+    else el.disabled = true;
+    grid.appendChild(el);
+  }
+  $('beltPreview').hidden = !save.wear;
+  if (save.wear) {
+    const cv = $('beltPreview'); const g = cv.getContext('2d');
+    drawMochiFront(g, cv.width, cv.height, { color: COLORS[0].hex, S: 6, mood: 'happy', belt: art.belts[save.wear] });
+  }
+  show('belts');
+}
+$('beltsBtn').addEventListener('click', () => { sfx.unlock(); openBelts(); });
+$('beltsBack').addEventListener('click', () => { renderTitle(); show('title'); });
 $('cardsBack').addEventListener('click', () => { show('title'); });
 
 // ---- セット ----
@@ -114,7 +160,7 @@ function buildSeats() {
 }
 function drawSeat(i) {
   const s = seatEls[i]; const g = s.cv.getContext('2d');
-  drawMochiFront(g, s.cv.width, s.cv.height, { color: COLORS[i].hex, S: match.S[i], mood: s.mood, bounce: s.bounce });
+  drawMochiFront(g, s.cv.width, s.cv.height, { color: COLORS[i].hex, S: match.S[i], mood: s.mood, bounce: s.bounce, belt: i === 0 && save.wear ? art.belts[save.wear] : null });
   s.S.textContent = String(match.S[i]);
   s.hist.innerHTML = match.rounds.map((r) => (r.picks[i] == null ? '<span class="hist x">－</span>' : r.collided[i] ? `<span class="hist x">+${r.picks[i]}×</span>` : `<span class="hist">+${r.picks[i]}</span>`)).join('');
 }
@@ -142,8 +188,9 @@ function renderRound() {
   const box = $('plates'); box.innerHTML = '';
   match.plates.forEach((amt, pos) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'plate'; b.dataset.pos = String(pos); b.dataset.amt = String(amt);
-    const sw = L.SWEETS[amt];
+    const sw = L.sweetById(match.menu[amt]);
     const size = 44 + amt * 7; // 量が多いほど大盛り
+    b.dataset.sweet = sw.id;
     b.setAttribute('aria-label', `${sw.name} +${amt}（キー${pos + 1}）`);
     b.innerHTML = `<img src="art/sweet-${sw.id}.webp" alt="" style="width:${size}%;max-height:${size + 6}%"><span class="amt">+${amt}</span>`;
     b.addEventListener('click', () => pickPlate(pos));
@@ -155,7 +202,9 @@ function renderRound() {
   const readyAt = [null, 0, 0, 0]; // #134：CPU はすぐ決める（悩む時間は見せない）
   meal = { myPick: null, t0: first ? null : performance.now() + grace, waiting: first, revealing: false, lastSec: null, readyAt, allAt: null };
   setReady();
-  $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す' : `${match.round + 1}皿目：皿の並びが変わった！ 5秒で選ぶ`;
+  $('mealHint').textContent = first ? '皿をタップすると、5秒の時計が動き出す'
+    : match.round === 0 ? `カード${card.no}『${card.name}』3勝で優勝。${card.cup > 1 ? '菓子は毎回変わる（数字が量）' : '5秒で1皿選ぶ'}`
+      : `${match.round + 1}皿目：皿の並びが変わった！ 5秒で選ぶ`;
   cancelAnimationFrame(mealRaf); mealRaf = requestAnimationFrame(mealTick);
 }
 let mealRaf = 0;
@@ -170,6 +219,7 @@ function mealTick(now) {
   const sec = Math.max(0, Math.ceil(left));
   $('timer').textContent = String(sec);
   tw.classList.toggle('urgent', left <= 2);
+  if (left <= 2 && meal.myPick == null && meal.allAt == null) $('mealHint').textContent = '早く！ 選ばないと 0（何も食べられない）';
   if (sec !== meal.lastSec) { if (meal.lastSec != null && sec <= 2 && sec > 0) sfx.tick(); meal.lastSec = sec; }
   if (left <= 0) { reveal(); return; }
   // 全員が決めたら、少しだけ待って（選び直せる間）公開する
@@ -240,7 +290,7 @@ function reveal() {
 function flySweet(plateEl, i, amt) {
   const layer = $('flyLayer'); const lr = layer.getBoundingClientRect();
   const pr = plateEl.getBoundingClientRect(); const sr = seatEls[i].cv.getBoundingClientRect();
-  const im = document.createElement('img'); im.className = 'fly'; im.src = `art/sweet-${L.SWEETS[amt].id}.webp`; im.alt = '';
+  const im = document.createElement('img'); im.className = 'fly'; im.src = `art/sweet-${plateEl.dataset.sweet}.webp`; im.alt = '';
   im.style.left = `${pr.left - lr.left + pr.width / 2 - 28}px`; im.style.top = `${pr.top - lr.top + pr.height / 2 - 34}px`;
   layer.appendChild(im);
   plateEl.classList.add('eaten');
@@ -287,10 +337,14 @@ function enterSumo() {
   releaseInputs();
   sizeRing();
   endAt = 0;
-  if (!save.guided[set.card]) {
+  if (!Object.keys(save.guided).length) {
     $('guideLesson').textContent = `この対戦のねらい：${card.lesson}`;
     $('guide').hidden = false; introUntil = Infinity;
-  } else { callout(`${set.matchNo + 1}番目　はっけよい！`); sfx.hakkeyoi(); introUntil = performance.now() + 1600; } // #133：2試合目からも一呼吸おいて始める
+  } else if (!save.guided[set.card]) {
+    // 新しいカードの最初の取組：ねらいを一言だけ見せてから始める
+    save.guided[set.card] = true; persist();
+    callout(`ねらい：${card.lesson}`); sfx.hakkeyoi(); introUntil = performance.now() + 2200;
+  } else { callout(`${set.matchNo + 1}番目\nはっけよい！`); sfx.hakkeyoi(); introUntil = performance.now() + 1600; } // #133：2試合目からも一呼吸おいて始める
   lastT = performance.now(); acc = 0;
   cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
 }
@@ -375,6 +429,7 @@ function handleEvents() {
       for (let k = 0; k < 14; k++) { const a = Math.random() * Math.PI * 2; const sp = 40 + Math.random() * 120; fx.sparks.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.2, c: '#f7e6cf' }); }
       const nm = (i) => (i === 0 ? 'あなた' : COLORS[i].name);
       const why = e.cause === 'pushed' ? `${nm(e.by)}に押されて場外` : e.cause === 'dodge' ? 'かわした勢いで場外' : e.cause === 'dash' ? '突進の勢いで場外' : e.cause === 'shrink' ? '土俵が縮んで場外' : '自分から場外';
+      if (e.id === 0) fx.pops.push({ x: e.x * 0.8, y: e.y * 0.8, text: why, life: 1.4, c: '#e2453c' }); // 自分が落ちた理由を、その場で大きく
       const sp = document.createElement('span'); sp.textContent = `${nm(e.id)}：${why}`; $('outLog').appendChild(sp); setTimeout(() => sp.remove(), 3000);
     }
   }
@@ -390,7 +445,7 @@ function draw() {
   const t = sumo.t;
   let pulse = 0;
   if (t > L.TUNE.shrinkStart - 3) pulse = 0.5 + 0.5 * Math.sin(performance.now() / 120);
-  const v = drawArena(rg, W, H, sumo.R, t, { pulse });
+  const v = drawArena(rg, W, H, sumo.R, t, { pulse, cup: L.cupOf(card), menu: match?.menu, wear: save.wear });
   // 残像
   for (const gh of fx.ghosts) {
     rg.globalAlpha = Math.max(0, gh.life / 0.14) * 0.35;
@@ -400,7 +455,7 @@ function draw() {
   // 力士（落ちた人は描かない）
   const order = sumo.bodies.filter((b) => b.alive).sort((a, b) => a.m - b.m);
   for (const b of order) {
-    drawBody(rg, v, b, { charge: b.charging ? Math.min(1, b.chargeT / L.TUNE.chargeMax) : 0, squash: b.squash, flash: fx.flash[b.id], me: true, shiver: b.charging && b.chargeT >= L.TUNE.chargeMax && !reduceMotion() });
+    drawBody(rg, v, b, { charge: b.charging ? Math.min(1, b.chargeT / L.TUNE.chargeMax) : 0, squash: b.squash, flash: fx.flash[b.id], me: true, shiver: b.charging && b.chargeT >= L.TUNE.chargeMax && !reduceMotion(), belt: b.id === 0 && save.wear ? art.belts[save.wear] : null });
   }
   // 自分の場所を光らせる（始まりの数秒）・ため中は進む先の目安を点線で
   const me0 = sumo.bodies[0];
@@ -553,6 +608,7 @@ function showResult() {
   if (iWon) lastWinRes = res;
   const head = $('resultHead');
   const setDone = set.winner != null;
+  const wasOpen = L.cardOpen(set.card + 1, save.cleared);
   if (setDone && set.winner === 0) { head.textContent = 'セット優勝！'; head.className = 'result-head'; save.cleared[set.card] = true; persist(); }
   else if (setDone) { head.textContent = `${COLORS[set.winner].name}がセット優勝`; head.className = 'result-head lose'; }
   else if (res.draw) { head.textContent = '引き分け'; head.className = 'result-head lose'; }
@@ -562,24 +618,35 @@ function showResult() {
 
   const myOut = res.outs[0];
   const nm = (i) => (i === 0 ? 'あなた' : COLORS[i].name);
-  let sub = `この試合：${L.mealMarks(res.rounds, 0)} → 体格 +${res.S[0]}`;
+  let sub = `あなたの食事：${L.mealMarks(res.rounds, 0)} → 体格 +${res.S[0]}`;
   if (!iWon && !res.draw) sub = `${COLORS[res.winner].name}が最後まで土俵に残った。` + sub;
   if (res.draw) sub = '同時に落ちた／時間切れで引き分け（勝ち数は変わらない）。' + sub;
-  if (!iWon && myOut.cause) sub += `／${myOut.cause === 'pushed' ? `${nm(myOut.by)}に押されて場外` : myOut.cause === 'dodge' ? 'かわした勢いで場外' : myOut.cause === 'dash' ? '突進の勢いで場外' : myOut.cause === 'shrink' ? '土俵が縮んで場外' : '場外'}`;
+  if (!iWon && myOut.cause) sub += `／あなたは${myOut.cause === 'pushed' ? `${nm(myOut.by)}に押されて場外` : myOut.cause === 'dodge' ? 'かわした勢いで場外' : myOut.cause === 'dash' ? '突進の勢いで場外' : myOut.cause === 'shrink' ? '土俵が縮んで場外' : '場外'}`;
   if (iWon) {
     const mx = Math.max(res.S[1], res.S[2], res.S[3]);
-    if (res.S[0] < mx) sub = `食事 +${res.S[0]} 対 最大 +${mx}。小さい体で押し勝った！`;
+    if (res.S[0] < mx) sub = `食事 +${res.S[0]} 対 最大 +${mx}。小さい体で${res.myKills.length ? '押し勝った' : '最後まで残った'}！`;
   }
   $('resultSub').textContent = sub;
   // 勝ったときだけ、最後の押し出しの静止画
   const sc = $('snapCanvas');
-  if (iWon && res.snap) { sc.hidden = false; drawSnapshot(sc.getContext('2d'), sc.width, sc.height, res.snap, L.ringRadius(res.t), { label: '最後の押し出し' }); }
+  if (iWon && res.snap) { sc.hidden = false; drawSnapshot(sc.getContext('2d'), sc.width, sc.height, res.snap, L.ringRadius(res.t), { label: res.myKills.length ? '最後の押し出し' : '決着の瞬間', cup: L.cupOf(card) }); }
   else sc.hidden = true;
   $('resultTable').innerHTML = '<div class="rt-head"><span></span><span>名前・3回の食事（✓食べた ×被り －選ばず）</span><span>体格</span><span>勝数</span></div>' + [0, 1, 2, 3].map((i) => {
     const stars = `★${set.wins[i]}`;
     return `<div class="rt-row${i === 0 ? ' me' : ''}"><span class="rt-dot" style="background:${COLORS[i].hex}">${SHAPE_CHAR[COLORS[i].shape]}</span><span>${who(i, card).full}<br><span class="rt-meals">${L.mealMarks(res.rounds, i)}</span></span><span class="rt-S">+${res.S[i]}</span><span class="rt-W">${stars}</span></div>`;
   }).join('');
   $('resultKills').textContent = `場外にした相手：${res.myKills.length ? res.myKills.map(nm).join('・') : 'なし'}　／　${L.TUNE.winsToSet}勝で優勝`;
+  // 帯：このカードの条件（取れたら付けて一周する）
+  const belt = L.BELTS[set.card - 1]; const hadBelt = !!save.belts[set.card];
+  const nowBelt = L.beltEarned(set);
+  const bl = $('resultBelt');
+  bl.className = `result-belt${hadBelt || nowBelt ? ' got' : ''}`;
+  bl.innerHTML = `<img src="${beltImg(set.card)}" alt="" class="${hadBelt || nowBelt ? '' : 'shadow'}"><span><b>${belt.name}</b>${hadBelt ? '（獲得ずみ）' : nowBelt ? '　獲得！' : '（このセットではまだ）'}<br><small>${belt.cond}</small></span>`;
+  let unlockMsg = '';
+  if (setDone && set.winner === 0 && set.card < 12 && !wasOpen) unlockMsg = `カード${set.card + 1}『${L.cardByNo(set.card + 1).name}』が開いた！`;
+  $('resultUnlock').hidden = !unlockMsg; $('resultUnlock').textContent = unlockMsg;
+  $('nextCard').hidden = !(setDone && set.winner === 0 && set.card < 12);
+  if (nowBelt && !hadBelt) { save.belts[set.card] = true; if (!save.wear) save.wear = set.card; persist(); setTimeout(() => beltAward(set.card, res.S[0]), 500); }
   $('nextBtn').hidden = setDone; $('nextBtn').disabled = true;
   setTimeout(() => { $('nextBtn').disabled = false; }, 1000);
   $('retrySame').hidden = !setDone; $('retryNew').hidden = !setDone;
@@ -590,6 +657,30 @@ $('nextBtn').addEventListener('click', () => { if (set && set.winner == null) st
 $('retrySame').addEventListener('click', () => startSet(set.card, set.seed));
 $('retryNew').addEventListener('click', () => startSet(set.card, newSeed()));
 $('toCards').addEventListener('click', () => { closeSheets(); openCards(); });
+$('nextCard').addEventListener('click', () => { if (set && set.card < 12) startSet(set.card + 1, newSeed()); });
+
+// 帯を取った瞬間：今の体格の自分に帯を付けて、くるっと一周（タップで閉じる）
+function beltAward(no, S) {
+  const sh = $('beltSheet'); const cv = $('beltSpin'); const g = cv.getContext('2d');
+  $('beltName').textContent = `${L.BELTS[no - 1].name}を獲得！`;
+  $('beltNote').textContent = save.wear === no ? '自分の力士に付けた（帯コレクションで付け替えられる）' : '帯コレクションで付けられる';
+  sh.hidden = false; sfx.win();
+  const t0 = performance.now(); const dur = reduceMotion() ? 1 : 900;
+  const step = (now) => {
+    if (sh.hidden) return;
+    const k = Math.min(1, (now - t0) / dur);
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.save(); g.translate(cv.width / 2, 0);
+    g.scale(Math.cos(k * Math.PI * 2) * 0.85 + 0.15 * Math.sign(Math.cos(k * Math.PI * 2) || 1), 1); // 横に回って一周
+    g.translate(-cv.width / 2, 0);
+    drawMochiFront(g, cv.width, cv.height, { color: COLORS[0].hex, S, mood: 'happy', bounce: Math.sin(k * Math.PI) * 0.6, belt: art.belts[no] });
+    g.restore();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  for (let k = 0; k < 18; k++) { const sp = document.createElement('i'); sp.className = 'confetti'; sp.style.setProperty('--a', `${k * 20}deg`); sp.style.background = SPRINKLES[k % SPRINKLES.length]; $('beltBurst').appendChild(sp); setTimeout(() => sp.remove(), 900); }
+}
+$('beltOk').addEventListener('click', () => { $('beltSheet').hidden = true; });
 
 // ---- 共有（押したときだけ。自動では投稿しない） ----
 let shareData = null;
@@ -599,14 +690,14 @@ function shareImage(res) {
   g.fillStyle = 'rgba(74,42,28,.55)'; g.fillRect(0, 0, W, H);
   // 右：最後の押し出し
   const snap = document.createElement('canvas'); snap.width = 560; snap.height = 560;
-  drawSnapshot(snap.getContext('2d'), 560, 560, res.snap || [], L.ringRadius(res.t));
+  drawSnapshot(snap.getContext('2d'), 560, 560, res.snap || [], L.ringRadius(res.t), { cup: L.cupOf(card) });
   g.save(); g.beginPath(); g.arc(900, 315, 290, 0, Math.PI * 2); g.clip(); g.drawImage(snap, 620, 35); g.restore();
   // 左：題名と食事3回
   g.fillStyle = '#fff'; g.strokeStyle = '#4a2a1c'; g.lineWidth = 8; g.lineJoin = 'round';
   g.font = '900 64px sans-serif'; g.strokeText('スイーツ相撲', 40, 92); g.fillText('スイーツ相撲', 40, 92);
   g.fillStyle = '#ffe7a6'; g.font = '900 30px sans-serif'; g.fillText(`『${card.name}』`, 44, 140);
   const mx = Math.max(res.S[1], res.S[2], res.S[3]);
-  const headline = res.S[0] < mx ? `食事 +${res.S[0]} 対 +${mx}、それでも勝った！` : `食べ勝って +${res.S[0]}、押し切った！`;
+  const headline = res.S[0] < mx ? `食事 +${res.S[0]} 対 +${mx}、それでも勝った！` : `食べ勝って +${res.S[0]}、${res.myKills.length ? '押し切った' : '勝ち残った'}！`;
   g.fillStyle = '#fff'; g.font = '900 34px sans-serif'; g.fillText(headline, 44, 200);
   for (let i = 0; i < 4; i++) {
     const y = 250 + i * 80;
@@ -696,8 +787,8 @@ function renderOg() {
     g.fillStyle = '#fff'; g.font = '900 28px sans-serif'; g.fillText(`+${amt}`, x + 44, y - 82);
     if (mark === 'x') { g.fillStyle = '#e2453c'; g.strokeStyle = '#fff'; g.lineWidth = 8; g.font = '900 130px sans-serif'; g.strokeText('×', x - 52, y + 22); g.fillText('×', x - 52, y + 22); }
   };
-  plate(150, 360, 6, 6, 'x');
-  plate(390, 360, 3, 3, 'ok');
+  plate(150, 360, 'chococake', 6, 'x');
+  plate(390, 360, 'pudding', 3, 'ok');
   // 被った2人の印・独り占めの印
   const chip = (x, y, i) => { shapePath(g, COLORS[i].shape, x, y, 15); g.fillStyle = COLORS[i].hex; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); };
   chip(118, 440, 1); chip(182, 440, 2); chip(390, 440, 0);
@@ -707,7 +798,7 @@ function renderOg() {
 }
 
 // ---- 確認用（?debug=1 のときだけ。画面の状態を用意してスクショを撮るため） ----
-if (params.get('debug') === '1') window.__sumoDebug = { get set() { return set; }, get match() { return match; }, get sumo() { return sumo; } };
+if (params.get('debug') === '1') window.__sumoDebug = { get set() { return set; }, get match() { return match; }, get sumo() { return sumo; }, beltAward };
 
 // ---- 起動 ----
 renderTitle();
