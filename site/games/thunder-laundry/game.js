@@ -507,7 +507,7 @@ function draw(t) {
       if (curB <= 3 && since < 0.25 && Math.floor(info.gb) >= 0) pulse = (1 - since / 0.25) * 0.8;
     }
     const wob = fx.wobble && t - fx.wobble.t < 0.35 ? { k: (t - fx.wobble.t) / 0.35, side: fx.wobble.side } : null;
-    R.drawDrum(g, L, h, { down: !!G.hand[h].down, press: fx.press, charge, showRing: h === 'L', ring, beatPulse: pulse, wobble: wob }, t);
+    R.drawDrum(g, L, h, { down: !!G.hand[h].down, press: fx.press, charge, showRing: ringOn(h), ring, beatPulse: pulse, wobble: wob }, t);
   }
   // 手引き
   drawGuides(t, info);
@@ -526,6 +526,13 @@ function draw(t) {
       g.restore();
     }
   }
+}
+
+// 拍の輪：ふだんは左だけ（企画どおり）。手引きのある組は、手引きが指す太鼓に出す
+function ringOn(h) {
+  const hint = G.cur && G.cur.pattern.hint;
+  if (!hint) return h === 'L';
+  return hint[h] && hint[h] !== '...';
 }
 
 function drawItemState(it, a, t, motif, ghost, c) {
@@ -555,7 +562,7 @@ function drawNote(t) {
   const c = G.cur; if (!c || !c.pattern.note) return;
   if (!(G.screen === 'play' || G.screen === 'count' || G.screen === 'practice')) return;
   if (t < beatTime(c.mi, 1) - G.d * 1.2) return;
-  const y = L.ropeY - 92;
+  const y = L.ropeY - 128;
   g.save(); g.font = '900 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = Math.min(L.W - 20, g.measureText(c.pattern.note).width + 28);
   g.fillStyle = 'rgba(15,63,143,.86)'; g.beginPath(); g.roundRect(L.W / 2 - w / 2, y - 16, w, 32, 16); g.fill();
