@@ -33,7 +33,13 @@
       <!-- games:end -->
     </ul>
     <p id="empty" class="empty" hidden>まだ公開中のゲームはありません。準備中です。</p>
-    <footer style="margin-top: 2rem"><a href="/privacy.html" style="color: inherit">プライバシーポリシー</a></footer>
+    <footer style="margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem">
+      <nav aria-label="サイト情報" style="display: flex; flex-wrap: wrap; gap: .75rem 1.25rem">
+        <a href="/about.html" style="color: inherit">運営者情報</a>
+        <a href="/contact.html" style="color: inherit">お問い合わせ</a>
+        <a href="/privacy.html" style="color: inherit">プライバシーポリシー</a>
+      </nav>
+    </footer>
   </main>
   <script>
     // 一覧は npm run site-index で HTML に書き込み済み（検索エンジン向け）。空のときだけ games.json から作る。
