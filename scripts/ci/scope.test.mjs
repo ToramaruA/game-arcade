@@ -33,6 +33,9 @@ test('multiple game changes form a union, including moves between existing games
 test('PR #150: only ads.txt, home and privacy page select site tests', () => {
   assert.deepEqual(scope(['site/ads.txt', 'site/index.html', 'site/privacy.html']).mode, 'site');
 });
+test('operator and contact page changes select site tests', () => {
+  assert.equal(scope(['site/about.html', 'site/contact.html', 'site/assets/contact.js']).mode, 'site');
+});
 test('shared or unknown changes always override a narrow scope', () => {
   for (const f of ['package.json', 'package-lock.json', 'scripts/ui-check.mjs', 'scripts/site-index.js',
     'scripts/ci/scope.mjs', 'templates/game/index.html', 'tests/helpers.js', 'tests/autoplay/lib/players.mjs',

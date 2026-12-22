@@ -483,7 +483,7 @@ function undo() {
 }
 function resetLevel() {
   if (titleOn || modalOpen) return;
-  if (!hist.length && state.moves === 0) return;
+  if (state.moves === 0) return;
   hist.push(state); state = createState(level); anim = null; walkQueue = []; flyers = [];
   toast('この面を最初から（「戻す」で元に戻せる）'); saveCurrent(); updateHud(); $('undoBtn').classList.remove('attn');
 }
@@ -588,7 +588,12 @@ for (const b of document.querySelectorAll('#dpad .d')) {
 let undoTimer = 0;
 $('undoBtn').addEventListener('pointerdown', (e) => {
   e.preventDefault(); undo();
-  undoTimer = setTimeout(function rep() { undo(); undoTimer = setTimeout(rep, 110); }, 380);
+  // Disabling a button can prevent pointerup from firing. Stop repeating
+  // when the last history entry has been consumed.
+  if (hist.length) undoTimer = setTimeout(function rep() {
+    undo();
+    if (hist.length) undoTimer = setTimeout(rep, 110);
+  }, 380);
 });
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('undoBtn').addEventListener(ev, () => clearTimeout(undoTimer));
 $('undoBtn').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); undo(); } });
@@ -651,6 +656,9 @@ function updateHud() {
   $('delv').textContent = `${deliveredCount(level, state)}/${level.animals.length}`;
   $('seedc').textContent = `${seedCount(state)}/${level.seeds.length}`;
   $('movec').textContent = String(state.moves);
+  // A button must be enabled only when there is something it can do.
+  $('undoBtn').disabled = hist.length === 0;
+  $('resetBtn').disabled = state.moves === 0;
   const slots = $('slots').children; let si = 0;
   for (const s of slots) { s.className = ''; s.textContent = ''; s.style.background = ''; }
   for (const k of state.riders) {

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>お問い合わせ | Game Arcade</title>
+  <meta name="description" content="Game Arcade へのご意見、不具合の報告、お問い合わせの連絡先。">
+  <link rel="canonical" href="https://game-arcade-bdt.pages.dev/contact.html">
+  <link rel="stylesheet" href="/assets/arcade.css">
+  <style>
+    .feedback-form, .feedback-draft { margin-top: 1.5rem; padding: clamp(16px, 4vw, 24px); border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .feedback-field { margin-bottom: 1.25rem; }
+    .feedback-field label, .feedback-draft label { display: block; margin-bottom: .4rem; font-weight: 650; }
+    .feedback-field select, .feedback-field textarea, .feedback-draft textarea { display: block; width: 100%; padding: .65rem .75rem; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
+    .feedback-field textarea, .feedback-draft textarea { resize: vertical; min-height: 8rem; }
+    .feedback-hint { margin: .35rem 0 0; color: var(--muted); font-size: .9rem; }
+    .feedback-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    .feedback-button { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--fg); border-radius: 8px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+    .feedback-button.secondary { background: var(--card); color: var(--fg); }
+    .feedback-status { font-size: .9rem; overflow-wrap: anywhere; }
+    .feedback-draft h2 { margin-top: 0; }
+    .feedback-email { overflow-wrap: anywhere; }
+  </style>
+  <script type="module" src="/assets/contact.js"></script>
+</head>
+<body>
+  <main class="arcade">
+    <p><a href="/" style="color: inherit">Game Arcade に戻る</a></p>
+    <h1>お問い合わせ</h1>
+    <p>不具合や改善のご提案、ご質問などをお聞かせください。</p>
+    <form id="feedback-form" class="feedback-form" method="post" hidden>
+      <div class="feedback-field">
+        <label for="feedback-target">お問い合わせの対象</label>
+        <select id="feedback-target" name="target" required>
+          <option value="" disabled selected>選択してください</option>
+          <option value="game">ゲームについて</option>
+          <option value="site">サイト全体について</option>
+          <option value="other">その他</option>
+        </select>
+      </div>
+      <div class="feedback-field" id="game-field" hidden>
+        <label for="feedback-game">ゲーム名</label>
+        <select id="feedback-game" name="game_slug" disabled aria-describedby="game-hint">
+          <option value="" disabled selected>ゲームを選択してください</option>
+          <option value="__unknown__">一覧にない／わからない</option>
+        </select>
+        <p id="game-hint" class="feedback-hint"></p>
+      </div>
+      <div class="feedback-field">
+        <label for="feedback-kind">お問い合わせの種類</label>
+        <select id="feedback-kind" name="kind" required>
+          <option value="" disabled selected>選択してください</option>
+          <option value="bug">不具合・エラー</option>
+          <option value="suggestion">改善の提案・要望</option>
+          <option value="impression">感想</option>
+          <option value="question">質問</option>
+          <option value="other">その他</option>
+        </select>
+      </div>
+      <div class="feedback-field">
+        <label for="feedback-message">内容</label>
+        <textarea id="feedback-message" name="message" rows="6" maxlength="2000" required aria-describedby="message-hint" placeholder="気になったことや、こうなったら嬉しいということを教えてください。"></textarea>
+        <p id="message-hint" class="feedback-hint">不具合の場合は、起きた状況、端末、ブラウザも書いていただけると助かります。</p>
+      </div>
+      <p class="feedback-hint">入力内容はサイトから自動送信されません。確認後、ご自身のメールアプリから送信してください。</p>
+      <div class="feedback-actions" style="margin-top: 1rem">
+        <button type="submit" class="feedback-button">メールの内容を確認</button>
+      </div>
+    </form>
+    <section id="feedback-draft" class="feedback-draft" aria-labelledby="draft-heading" hidden>
+      <h2 id="draft-heading" tabindex="-1">送信する内容</h2>
+      <p><strong>件名：</strong><span id="draft-subject"></span></p>
+      <label for="draft-body">本文</label>
+      <textarea id="draft-body" rows="7" readonly></textarea>
+      <p id="draft-hint" class="feedback-hint"></p>
+      <div class="feedback-actions" style="margin-top: 1rem">
+        <a id="draft-mail" class="feedback-button" href="mailto:gamearcade.contact@gmail.com">メールアプリで開く</a>
+        <button type="button" id="copy-draft" class="feedback-button secondary">本文をコピー</button>
+      </div>
+      <p id="copy-status" class="feedback-status" role="status" aria-live="polite"></p>
+    </section>
+    <p class="feedback-email">フォームが使えない場合は、直接 <a href="mailto:gamearcade.contact@gmail.com" style="color: inherit">gamearcade.contact@gmail.com</a> までご連絡ください。</p>
+    <p class="feedback-hint">お問い合わせは回答やサービス改善に利用します。パスワードなど不要な個人情報は送らないでください。</p>
+    <footer style="margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem">
+      <nav aria-label="サイト情報" style="display: flex; flex-wrap: wrap; gap: .75rem 1.25rem">
+        <a href="/" style="color: inherit">ゲーム一覧</a>
+        <a href="/about.html" style="color: inherit">運営者情報</a>
+        <a href="/privacy.html" style="color: inherit">プライバシーポリシー</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>
