@@ -54,3 +54,36 @@ for (const slug of gameDirsForCI()) {
     });
   }
 }
+
+if (gameDirsForCI().includes('sunlit-giant-movers')) {
+  test('sunlit-giant-movers: 戻す・最初からは必要なときだけ有効で、操作と取り消しができる', async () => {
+    const { context, page, errors } = await open('/games/sunlit-giant-movers/', 'phone');
+    try {
+      await page.locator('#startBtn').tap();
+      const undo = page.locator('#undoBtn');
+      const reset = page.locator('#resetBtn');
+      const moves = page.locator('#movec');
+      assert.equal(await moves.innerText(), '0');
+      assert.ok(await undo.isDisabled(), '最初は戻す履歴なし');
+      assert.ok(await reset.isDisabled(), '最初からの状態ではリセット不要');
+
+      // 第1面の最短解の最初の手。実際にパッドをタップして進める。
+      await page.locator('#dpad [data-dir="0"]').tap();
+      await page.waitForFunction(() => document.getElementById('movec').textContent === '1');
+      assert.ok(await undo.isEnabled());
+      assert.ok(await reset.isEnabled());
+      await reset.tap();
+      assert.equal(await moves.innerText(), '0');
+      assert.ok(await reset.isDisabled(), 'リセット後は再度リセット不要');
+      assert.ok(await undo.isEnabled(), 'リセットは取り消し可能');
+      await undo.tap();
+      assert.equal(await moves.innerText(), '1', 'リセット前に戻る');
+      assert.ok(await reset.isEnabled());
+      await undo.tap();
+      assert.equal(await moves.innerText(), '0', '初期状態に戻る');
+      assert.ok(await undo.isDisabled());
+      assert.ok(await reset.isDisabled());
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
