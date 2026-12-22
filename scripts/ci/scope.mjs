@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 
 const SITE_FILES = new Set([
-  'site/index.html', 'site/privacy.html', 'site/ads.txt', 'site/robots.txt',
+  'site/index.html', 'site/privacy.html', 'site/about.html', 'site/contact.html',
+  'site/assets/contact.js', 'site/ads.txt', 'site/robots.txt',
   'site/sitemap.xml', 'site/games/games.json', 'site/assets/arcade.css',
   'site/googlee9c3fb058a6fe957.html',
 ]);

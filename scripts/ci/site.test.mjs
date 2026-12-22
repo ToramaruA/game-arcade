@@ -106,3 +106,106 @@ for (const file of pages) {
       });
   }
 }
+
+if (pages.includes('contact.html')) {
+  test('contact: structured feedback, published game list, mail draft and long-message fallback',
+    { timeout: 60000 }, async () => {
+      const context = await browser.newContext(viewports.phone);
+      try {
+        const page = await context.newPage();
+        await page.goto(base + '/contact.html', { waitUntil: 'networkidle' });
+        const listed = readManifest().filter(g => g.listed !== false);
+        const form = page.locator('#feedback-form');
+        const target = page.locator('#feedback-target');
+        const game = page.locator('#feedback-game');
+        const draft = page.locator('#feedback-draft');
+        const kind = page.locator('#feedback-kind');
+        const message = page.locator('#feedback-message');
+        const confirm = page.getByRole('button', { name: 'メールの内容を確認' });
+        assert.ok(await form.isVisible());
+        assert.ok(await page.locator('#game-field').isHidden());
+        assert.equal(await form.evaluate(f => f.checkValidity()), false);
+        await target.selectOption('game');
+        assert.ok(await game.isVisible());
+        assert.equal(await game.evaluate(e => e.required), true);
+        const values = await game.locator('option').evaluateAll(os => os.map(o => o.value));
+        assert.deepEqual(values, ['', ...listed.map(g => g.slug), '__unknown__']);
+        const selected = listed[0];
+        await game.selectOption(selected ? selected.slug : '__unknown__');
+        await kind.selectOption('bug');
+        const details = '画面で & や # が表示された。\nもう一度確認してほしい。';
+        await message.fill(details);
+        await confirm.click();
+        assert.ok(await draft.isVisible());
+        const read = async () => {
+          const mail = new URL(await page.locator('#draft-mail').getAttribute('href'));
+          const body = await page.locator('#draft-body').inputValue();
+          const separator = body.indexOf('\n\n');
+          return { mail, meta: JSON.parse(body.slice(0, separator)), text: body.slice(separator + 2) };
+        };
+        let result = await read();
+        assert.equal(result.mail.protocol, 'mailto:');
+        assert.equal(result.mail.pathname, 'gamearcade.contact@gmail.com');
+        assert.match(result.mail.searchParams.get('subject'), /^\[Game Arcade Feedback v1\]/);
+        assert.deepEqual(result.meta, { schema: 'game-arcade-feedback/v1', target: 'game',
+          game_slug: selected?.slug ?? null, kind: 'bug' });
+        assert.equal(result.text, details);
+        assert.equal(result.mail.searchParams.get('body').replace(/\r\n/g, '\n'),
+          await page.locator('#draft-body').inputValue());
+
+        // Changing a field invalidates the old draft; no stale game ID on site feedback.
+        await target.selectOption('site');
+        assert.ok(await draft.isHidden());
+        assert.ok(await page.locator('#game-field').isHidden());
+        assert.equal(await game.isDisabled(), true);
+        await kind.selectOption('suggestion');
+        await confirm.click();
+        result = await read();
+        assert.equal(result.meta.target, 'site');
+        assert.equal(result.meta.kind, 'suggestion');
+        assert.equal(result.meta.game_slug, null);
+
+        // Long messages stay available in full without relying on a huge mailto URL.
+        const long = '改善案'.repeat(500);
+        await message.fill(long);
+        await confirm.click();
+        result = await read();
+        assert.equal(result.text, long);
+        assert.equal(result.mail.searchParams.has('body'), false);
+        assert.match(await page.locator('#draft-hint').innerText(), /コピー/);
+        assert.ok(await page.getByRole('button', { name: '本文をコピー' }).isVisible());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+
+        // Unknown game and direct game links are supported without guessed slugs.
+        await target.selectOption('game');
+        await game.selectOption('__unknown__');
+        await message.fill('一覧にないゲームについて');
+        await confirm.click();
+        assert.equal((await read()).meta.game_slug, null);
+        if (selected) {
+          await page.goto(base + '/contact.html?game=' + selected.slug, { waitUntil: 'networkidle' });
+          assert.equal(await target.inputValue(), 'game');
+          assert.equal(await game.inputValue(), selected.slug);
+        }
+      } finally { await context.close(); }
+    });
+
+  test('contact: missing game list still permits an unknown-game report', { timeout: 60000 }, async () => {
+    const context = await browser.newContext(viewports.pc);
+    try {
+      const page = await context.newPage();
+      await page.route('**/games/games.json', route => route.abort());
+      await page.goto(base + '/contact.html', { waitUntil: 'networkidle' });
+      await page.locator('#feedback-target').selectOption('game');
+      assert.match(await page.locator('#game-hint').innerText(), /読み込めませんでした/);
+      await page.locator('#feedback-game').selectOption('__unknown__');
+      await page.locator('#feedback-kind').selectOption('question');
+      await page.locator('#feedback-message').fill('ゲーム名が分からない');
+      await page.getByRole('button', { name: 'メールの内容を確認' }).click();
+      const body = await page.locator('#draft-body').inputValue();
+      assert.deepEqual(JSON.parse(body.split('\n\n')[0]), {
+        schema: 'game-arcade-feedback/v1', target: 'game', game_slug: null, kind: 'question',
+      });
+    } finally { await context.close(); }
+  });
+}
